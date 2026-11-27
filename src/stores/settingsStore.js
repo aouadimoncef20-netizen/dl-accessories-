@@ -9,6 +9,10 @@ import {
 } from "../lib/shipping";
 import { WILAYAS } from "../lib/wilayas";
 import { INSTAGRAM_SETTING_KEY, parseInstagramPhotos } from "../Data/instagram";
+import {
+  MOOD_BOARD_SETTING_KEY,
+  parseMoodBoardPhotos,
+} from "../Data/moodBoard";
 
 /*
  * Delivery prices live in the database now (`delivery_zones` and
@@ -42,6 +46,9 @@ const useSettingsStore = create((set, get) => ({
   // Gallery page — one list, two places. `null` means "the gallery table has
   // nothing to show", and Home falls back to the wall the site was built with.
   galleryPhotos: null,
+  // The wall the shop built in Admin → Mood Board. `null` means it has never
+  // saved one, and Home follows the Gallery photographs instead.
+  moodPhotos: null,
 
   fetchConfig: async () => {
     if (get().loading) return;
@@ -153,6 +160,30 @@ const useSettingsStore = create((set, get) => ({
       set({ galleryPhotos: rows.length > 0 ? rows : null });
     } catch {
       // Keep whatever is on screen (usually the built-in wall).
+    }
+  },
+
+  /**
+   * The wall the shop built in Admin → Mood Board.
+   *
+   * This is the direct control: when a list is saved there, the Inspiration
+   * wall shows exactly that. Until then it stays null and Home follows the
+   * Gallery photographs, so a shop that never opens the tab still gets a wall.
+   */
+  fetchMoodBoard: async () => {
+    try {
+      const { data, error } = await supabase
+        .from("store_settings")
+        .select("value")
+        .eq("key", MOOD_BOARD_SETTING_KEY)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      const photos = parseMoodBoardPhotos(data?.value);
+      set({ moodPhotos: photos && photos.length > 0 ? photos : null });
+    } catch {
+      // Keep whatever is on screen (usually the Gallery or built-in wall).
     }
   },
 

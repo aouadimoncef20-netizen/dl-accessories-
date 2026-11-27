@@ -3,7 +3,7 @@
 //
 //   sign in → add a product → see it on /collections → open its page
 //   → change a delivery price → confirm the checkout charges the new figure
-//   → manage the gallery and the Instagram strip
+//   → manage the gallery, the Mood Board wall and the Instagram strip
 //
 // The other harnesses answer "does each page render?"; this one answers "does
 // what the owner saves actually reach the customer?".
@@ -424,6 +424,44 @@ await page.waitForTimeout(2000);
 log(
   (await page.locator('img[alt="Instagram photo 7"]').count()) === 1,
   "and the home page shows the photo that was added"
+);
+
+// ── 7. Mood Board ──
+// The Inspiration wall has its own control. Until the owner saves a list there
+// it follows the Gallery (checked above); once saved, the saved list is what
+// the home page shows.
+await page.goto(`${BASE}/admin`, { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(2000);
+const moodTab = page.getByRole("button", { name: /Mood Board/ }).first();
+log((await moodTab.count()) === 1, "there is a Mood Board tab for the home page Inspiration wall");
+await moodTab.click();
+await page.waitForTimeout(1500);
+log(/Photos \(6\)/.test(await bodyText()), "and it starts from the six built-in photographs");
+
+await page.getByLabel("Image URL").fill("https://example.invalid/mood-1.jpg");
+await page.getByRole("button", { name: "Add", exact: true }).click();
+await page.waitForTimeout(800);
+log(/Photos \(7\)/.test(await bodyText()), "a pasted photograph joins the Mood Board");
+
+await page.getByRole("button", { name: "Save photos" }).click();
+await page.waitForTimeout(1500);
+const savedMood = db.store_settings.find((s) => s.key === "mood_board_images");
+let savedMoodList = [];
+try {
+  savedMoodList = JSON.parse(savedMood?.value || "[]");
+} catch {
+  savedMoodList = [];
+}
+log(
+  Array.isArray(savedMoodList) && savedMoodList.length === 7,
+  `the Mood Board is saved to the shop settings (${savedMoodList.length} photos)`
+);
+
+await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(2500);
+log(
+  (await page.locator('img[alt="Mood 7"]').count()) === 1,
+  "and the wall the owner saved is the one on the home page"
 );
 
 log(errors.length === 0, `no uncaught errors on the way${errors.length ? `: ${errors.join(" | ")}` : ""}`);

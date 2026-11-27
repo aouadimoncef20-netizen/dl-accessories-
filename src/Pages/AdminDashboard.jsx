@@ -6,6 +6,7 @@ import ProductManager from "../Component/ProductManager";
 import OrderManager from "../Component/OrderManager";
 import CustomerManager from "../Component/CustomerManager";
 import GalleryManager from "../Component/GalleryManager";
+import MoodBoardManager from "../Component/MoodBoardManager";
 import InstagramManager from "../Component/InstagramManager";
 import DeliverySettings from "../Component/DeliverySettings";
 import CouponManager from "../Component/CouponManager";
@@ -61,6 +62,7 @@ function AdminDashboard() {
     { key: "products", label: "Products", icon: "inventory_2" },
     { key: "customers", label: "Customers", icon: "group" },
     { key: "gallery", label: "Gallery", icon: "photo_library" },
+    { key: "mood", label: "Mood Board", icon: "grid_view" },
     { key: "instagram", label: "Instagram", icon: "photo_camera" },
     { key: "delivery", label: "Delivery", icon: "local_shipping" },
     { key: "coupons", label: "Promo codes", icon: "sell" },
@@ -426,6 +428,7 @@ function AdminDashboard() {
         {tab === "products" && <ProductManager />}
         {tab === "customers" && <CustomerManager />}
         {tab === "gallery" && <GalleryManager />}
+        {tab === "mood" && <MoodBoardManager />}
         {tab === "instagram" && <InstagramManager />}
         {tab === "delivery" && <DeliverySettings />}
         {tab === "coupons" && <CouponManager />}

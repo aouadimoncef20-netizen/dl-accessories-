@@ -12,6 +12,7 @@ import ScrollArrows from "../Component/ScrollArrows";
 import Marquee from "../Component/Marquee";
 import { images } from "../Data/images";
 import { BUILT_IN_INSTAGRAM_PHOTOS } from "../Data/instagram";
+import { BUILT_IN_MOOD_PHOTOS, MOOD_LAYOUT } from "../Data/moodBoard";
 import useProducts from "../Hooks/useProducts";
 import useSettingsStore from "../stores/settingsStore";
 import useTranslation from "../i18n/useTranslation";
@@ -39,23 +40,6 @@ const categories = [
   { name: "Lashes", image: "https://lh3.googleusercontent.com/aida-public/AB6AXuDSvmpss7xhzs__hqie98CLYq6xWuSp9Qt72ClqUKjbJIfNO1yTajwihgaFCrw8AK1F1HrVrZ_cwXCHzQepY-hL9rqlmqqEMhaGrktNtgMyQjN3nFukjA_oXdp9C_ptkDyJDt0mjmA266l0wuez7bB04VmefzNEckmRnEDJG7-2FTomjTIAQz0LFbMr6TZQ1q-lj5nAzvqTWZubdjgAqV48NUpDYXi3axL1IKhb2sR_fGV1jdMODBAc" },
 ];
 
-// The wall the home page was built with. It is what shows until the shop has
-// put photographs in Admin → Gallery, and what stays if the gallery table is
-// unreachable — an outage must never leave the section empty.
-const BUILT_IN_MOOD_IMAGES = [
-  { src: images.moodBoard[0], alt: "Mood 1", className: "md:row-span-2" },
-  { src: images.moodBoard[1], alt: "Mood 2", className: "" },
-  { src: images.moodBoard[2], alt: "Mood 3", className: "md:row-span-3" },
-  { src: images.moodBoard[3], alt: "Mood 4", className: "" },
-  { src: images.moodBoard[4], alt: "Mood 5", className: "md:col-span-2" },
-  { src: "https://lh3.googleusercontent.com/aida-public/AB6AXuAcAzyR2yUyGXTxJZggTqVy4ItYcG4xePwu4SorJn9tE7XZpWNXAMMG8kG2TAkkKxGlmO0F8zjBWh-ebN_mb0FdDBAQf8t6BBB5iBSYHjmJCHZnJQ8K14yBmHkagGN6sfHUySI-L-m2RpaH4Kj_BfyJRjLa1cgKmonuUlNLcJiUd84HSHJGSgPcHLAbpaRfOzkq15t_wIyH5fMrBWbCOIJKznt44x6SQi07LDXOEZSzdt2c_cNJANlF", alt: "Mood 6", className: "" },
-];
-
-// The tiles are a collage: some are two rows tall, one runs three rows, one is
-// double width. The pattern repeats, so a shop with four photographs or with
-// twenty still gets a deliberate wall rather than a flat grid.
-const MOOD_LAYOUT = ["md:row-span-2", "", "md:row-span-3", "", "md:col-span-2", ""];
-
 const Home = () => {
   const scrollRef = useRef(null);
   const categoryScrollRef = useRef(null);
@@ -74,20 +58,28 @@ const Home = () => {
     fetchInstagram();
   }, [fetchInstagram]);
   const instagramImages = instagramPhotos ?? BUILT_IN_INSTAGRAM_PHOTOS;
-  // The Inspiration wall is the shop's Gallery photographs — the same rows the
-  // public /gallery page shows, so a photo is uploaded in one place only.
+  // The Inspiration wall. Admin → Mood Board is the direct control: a list
+  // saved there is what shows. Until the shop saves one, the wall follows the
+  // Gallery photographs (the same rows as the public /gallery page, so a photo
+  // is uploaded once), and with no gallery either it falls back to the wall
+  // the site was built with — never empty, never broken.
+  const moodPhotos = useSettingsStore((s) => s.moodPhotos);
+  const fetchMoodBoard = useSettingsStore((s) => s.fetchMoodBoard);
   const galleryPhotos = useSettingsStore((s) => s.galleryPhotos);
   const fetchGallery = useSettingsStore((s) => s.fetchGallery);
   useEffect(() => {
+    fetchMoodBoard();
     fetchGallery();
-  }, [fetchGallery]);
-  const moodImages = galleryPhotos
-    ? galleryPhotos.map((photo, idx) => ({
-        src: safeSrc(photo.url),
-        alt: photo.alt || `Mood ${idx + 1}`,
-        className: MOOD_LAYOUT[idx % MOOD_LAYOUT.length],
-      }))
-    : BUILT_IN_MOOD_IMAGES;
+  }, [fetchMoodBoard, fetchGallery]);
+  const wallPhotos =
+    (moodPhotos?.length ? moodPhotos : null) ??
+    (galleryPhotos?.length ? galleryPhotos : null) ??
+    BUILT_IN_MOOD_PHOTOS;
+  const moodImages = wallPhotos.map((photo, idx) => ({
+    src: safeSrc(photo.url),
+    alt: photo.alt || `Mood ${idx + 1}`,
+    className: MOOD_LAYOUT[idx % MOOD_LAYOUT.length],
+  }));
   const { t, isRtl } = useTranslation();
   const reduced = useReducedMotion();
 

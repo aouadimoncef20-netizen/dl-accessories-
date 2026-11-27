@@ -258,9 +258,9 @@ export default function GalleryManager() {
           Gallery
         </h1>
         <p className="font-body-md text-secondary">
-          These photographs appear in two places: the public Gallery page, and
-          the “Inspiration” wall on the home page. Add one here and it shows in
-          both.
+          These photographs appear on the public Gallery page. Until you save
+          your own list in the <span className="font-semibold text-on-surface">Mood Board</span> tab,
+          they also fill the “Inspiration” wall on the home page.
         </p>
       </div>
 
@@ -378,7 +378,7 @@ export default function GalleryManager() {
                 className="w-5 h-5 rounded accent-[var(--color-primary,#8b5e3c)]"
               />
               <span className="font-body-md text-on-surface">
-                Show on the public Gallery and the home page
+                Show on the public Gallery page
               </span>
             </label>
           </div>

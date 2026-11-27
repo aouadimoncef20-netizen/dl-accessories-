@@ -8,6 +8,8 @@
 //
 // Keeping it here (rather than inside Home.jsx) also lets the admin screen
 // show the owner exactly what is live before they change anything.
+import { isSafeImageUrl, parsePhotoList } from "./photoList";
+
 export const INSTAGRAM_SETTING_KEY = "instagram_images";
 
 const BUILT_IN_URLS = [
@@ -27,46 +29,10 @@ export const BUILT_IN_INSTAGRAM_PHOTOS = BUILT_IN_URLS.map((url, index) => ({
   alt: `Instagram photo ${index + 1}`,
 }));
 
-/**
- * A photo URL is only ever shown in an <img src>. Anything that is not a web
- * address, a path on this site, or an embedded picture is dropped rather than
- * written into the page — `javascript:` and friends have no business in a
- * value that round-trips through the database.
- */
-export function isSafeImageUrl(url) {
-  return (
-    typeof url === "string" &&
-    /^(https?:\/\/|\/|data:image\/)/i.test(url.trim())
-  );
-}
+// The URL rule lives in ./photoList so the Mood Board checks it the same way.
+export { isSafeImageUrl };
 
-/**
- * Read the saved strip. Returns `null` when the shop has never chosen photos
- * (so the built-in six show), and an array — possibly empty — when it has.
- * Accepts both `{ url, alt }` objects and the bare strings an older row might
- * hold.
- */
+/** Read the saved strip — `null` means the shop has never chosen photos. */
 export function parseInstagramPhotos(value) {
-  if (value === null || value === undefined || value === "") return null;
-
-  let parsed = value;
-  if (typeof value === "string") {
-    try {
-      parsed = JSON.parse(value);
-    } catch {
-      return null;
-    }
-  }
-  if (!Array.isArray(parsed)) return null;
-
-  return parsed
-    .map((photo, index) => {
-      const url = typeof photo === "string" ? photo : String(photo?.url || "");
-      const alt =
-        typeof photo === "object" && photo?.alt
-          ? String(photo.alt)
-          : `Instagram photo ${index + 1}`;
-      return { url: url.trim(), alt: alt.trim() };
-    })
-    .filter((photo) => isSafeImageUrl(photo.url));
+  return parsePhotoList(value, (index) => `Instagram photo ${index + 1}`);
 }
