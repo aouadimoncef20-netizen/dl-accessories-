@@ -173,6 +173,16 @@ try {
     "missing — stop-desk prices are computed on the fly from shipping.js instead of stored per wilaya"
   );
 
+  // A table is not a column: PostgREST answers 200 with `[]` for a table that
+  // exists but whose rows the public key may not read, and 404 only when the
+  // table itself is absent. The contact form writes here, so a missing table
+  // means "Message sent" is a promise the shop cannot keep.
+  await probe(
+    "contact_messages — the Messages tab and the contact form",
+    "/rest/v1/contact_messages?select=id&limit=1",
+    "missing — run section 11 of SUPABASE_UPGRADE.sql; until then the Messages tab shows a warning and the contact form has nowhere to write"
+  );
+
   // Did the upgrade file run all the way through? place_order() takes the
   // customer's message as its last argument, but calling it to find out would
   // place a real order — and PostgREST won't describe a function to a caller
