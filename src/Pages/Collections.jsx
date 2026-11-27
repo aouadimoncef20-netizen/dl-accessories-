@@ -7,31 +7,14 @@ import PageTransition from "../Component/PageTransition";
 import SEO from "../Component/SEO";
 import ScrollReveal from "../Component/ScrollReveal";
 import useProductStore from "../stores/productStore";
+import useSettingsStore from "../stores/settingsStore";
 import useTranslation from "../i18n/useTranslation";
+import { BUILT_IN_COLLECTION_FILTERS } from "../Data/collectionFilters";
 
 // Every category the admin can file a product under (see CATEGORY_OPTIONS in
 // ProductManager) has to be reachable here, or a product added in, say, Bags
-// can only be found by scrolling "All".
-const categoryFilters = [
-  "All",
-  "Promo",
-  "Packs",
-  "Best Sellers",
-  "Watches",
-  "Jewelry",
-  "Bracelets",
-  "Rings",
-  "Earrings",
-  "Necklaces",
-  "Nails",
-  "Lashes",
-  "Bags",
-  "Sunglasses",
-  "Scarves",
-  "Belts",
-  "Wallets",
-  "Accessories",
-];
+// can only be found by scrolling "All". Which of them are on the rail — and in
+// what order — is the shop's choice now, made in Admin → Collections.
 
 /**
  * The chips above the grid are two different questions wearing the same
@@ -70,6 +53,15 @@ export default function Collections() {
   const [totalCount, setTotalCount] = useState(0);
   const { products, fetchProducts, loading } = useProductStore();
   const { t } = useTranslation();
+
+  // The rail the shop built in the dashboard, or the one the site shipped with.
+  const savedFilters = useSettingsStore((s) => s.collectionFilters);
+  const fetchCollectionFilters = useSettingsStore((s) => s.fetchCollectionFilters);
+  useEffect(() => {
+    fetchCollectionFilters();
+  }, [fetchCollectionFilters]);
+  const categoryFilters =
+    savedFilters && savedFilters.length > 0 ? savedFilters : BUILT_IN_COLLECTION_FILTERS;
   const heroRef = useRef(null);
   const reduced = useReducedMotion();
 
@@ -220,6 +212,11 @@ export default function Collections() {
             <div className="hide-scrollbar flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain px-margin-mobile py-4 md:flex-wrap md:justify-center md:gap-3 md:px-margin-desktop">
               {categoryFilters.map((cat) => {
                 const active = cat.toLowerCase() === activeKey;
+                // The built-in chips have French/Arabic translations; a
+                // category the shop named itself has none, so `t` hands the
+                // key back and the label is shown as typed instead.
+                const key = `cat_${cat.toLowerCase().replace(/\s+/g, "_")}`;
+                const translated = t(key);
                 return (
                   <button
                     key={cat}
@@ -232,7 +229,7 @@ export default function Collections() {
                         : "border-outline-variant/70 text-on-surface-variant hover:border-primary/50 hover:text-primary"
                     }`}
                   >
-                    {t(`cat_${cat.toLowerCase().replace(/\s+/g, "_")}`)}
+                    {translated === key ? cat : translated}
                   </button>
                 );
               })}

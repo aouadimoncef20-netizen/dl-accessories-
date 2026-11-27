@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import useAuthStore from "../stores/authStore";
 import useProductStore from "../stores/productStore";
 import ProductManager from "../Component/ProductManager";
+import CollectionFiltersManager from "../Component/CollectionFiltersManager";
 import OrderManager from "../Component/OrderManager";
 import CustomerManager from "../Component/CustomerManager";
 import GalleryManager from "../Component/GalleryManager";
@@ -60,6 +61,7 @@ function AdminDashboard() {
     { key: "overview", label: "Overview", icon: "dashboard" },
     { key: "orders", label: "Orders", icon: "receipt_long" },
     { key: "products", label: "Products", icon: "inventory_2" },
+    { key: "collections", label: "Collections", icon: "tune" },
     { key: "customers", label: "Customers", icon: "group" },
     { key: "gallery", label: "Gallery", icon: "photo_library" },
     { key: "mood", label: "Mood Board", icon: "grid_view" },
@@ -426,6 +428,7 @@ function AdminDashboard() {
 
         {tab === "orders" && <OrderManager />}
         {tab === "products" && <ProductManager />}
+        {tab === "collections" && <CollectionFiltersManager />}
         {tab === "customers" && <CustomerManager />}
         {tab === "gallery" && <GalleryManager />}
         {tab === "mood" && <MoodBoardManager />}

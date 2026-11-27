@@ -13,6 +13,10 @@ import {
   MOOD_BOARD_SETTING_KEY,
   parseMoodBoardPhotos,
 } from "../Data/moodBoard";
+import {
+  COLLECTION_FILTERS_SETTING_KEY,
+  parseCollectionFilters,
+} from "../Data/collectionFilters";
 
 /*
  * Delivery prices live in the database now (`delivery_zones` and
@@ -49,6 +53,9 @@ const useSettingsStore = create((set, get) => ({
   // The wall the shop built in Admin → Mood Board. `null` means it has never
   // saved one, and Home follows the Gallery photographs instead.
   moodPhotos: null,
+  // The chips above the /collections grid. `null` means the shop has never
+  // chosen them and the built-in rail shows.
+  collectionFilters: null,
 
   fetchConfig: async () => {
     if (get().loading) return;
@@ -184,6 +191,27 @@ const useSettingsStore = create((set, get) => ({
       set({ moodPhotos: photos && photos.length > 0 ? photos : null });
     } catch {
       // Keep whatever is on screen (usually the Gallery or built-in wall).
+    }
+  },
+
+  /**
+   * The chips above the product grid on /collections.
+   *
+   * `null` (never saved, or a failed read) leaves Collections on the built-in
+   * rail, so a settings outage never empties the filter bar.
+   */
+  fetchCollectionFilters: async () => {
+    try {
+      const { data, error } = await supabase
+        .from("store_settings")
+        .select("value")
+        .eq("key", COLLECTION_FILTERS_SETTING_KEY)
+        .maybeSingle();
+
+      if (error) throw error;
+      set({ collectionFilters: parseCollectionFilters(data?.value) });
+    } catch {
+      // Keep the built-in rail.
     }
   },
 

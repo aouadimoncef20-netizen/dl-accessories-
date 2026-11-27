@@ -4,6 +4,7 @@
 //   sign in → add a product → see it on /collections → open its page
 //   → change a delivery price → confirm the checkout charges the new figure
 //   → manage the gallery, the Mood Board wall and the Instagram strip
+//   → choose which category buttons the Collections page offers
 //
 // The other harnesses answer "does each page render?"; this one answers "does
 // what the owner saves actually reach the customer?".
@@ -462,6 +463,63 @@ await page.waitForTimeout(2500);
 log(
   (await page.locator('img[alt="Mood 7"]').count()) === 1,
   "and the wall the owner saved is the one on the home page"
+);
+
+// ── 8. Collection filter buttons ──
+// Which categories the shop offers above the product grid is the owner's
+// choice: hide one, save, and it leaves the shop without touching a product.
+await page.goto(`${BASE}/admin`, { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(2000);
+const collectionsTab = page.getByRole("button", { name: /Collections/ }).first();
+log((await collectionsTab.count()) === 1, "there is a Collections tab for the shop's filter buttons");
+await collectionsTab.click();
+await page.waitForTimeout(1500);
+log(
+  /Shown on the Collections page \(18\)/.test(await bodyText()),
+  "and it starts from the eighteen built-in buttons"
+);
+
+await page.getByRole("button", { name: "Hide Bags" }).click();
+await page.waitForTimeout(600);
+log(
+  /Shown on the Collections page \(17\)/.test(await bodyText()),
+  "hiding a category takes its button off the rail"
+);
+
+await page.getByRole("button", { name: "Save buttons" }).click();
+await page.waitForTimeout(1500);
+const savedFilters = db.store_settings.find((s) => s.key === "collection_filters");
+let filterList = [];
+try {
+  filterList = JSON.parse(savedFilters?.value || "[]");
+} catch {
+  filterList = [];
+}
+log(
+  Array.isArray(filterList) && filterList.length === 17 && !filterList.includes("Bags"),
+  `the buttons are saved to the shop settings (${filterList.length}, no Bags)`
+);
+
+await page.goto(`${BASE}/collections`, { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(2500);
+log(
+  (await page.getByRole("button", { name: "Bags", exact: true }).count()) === 0,
+  "and the shop no longer offers Bags"
+);
+log(
+  (await page.getByRole("button", { name: "Watches", exact: true }).count()) === 1,
+  "while the categories that were left are still there"
+);
+
+await page.goto(`${BASE}/admin`, { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(2000);
+await page.getByRole("button", { name: /Collections/ }).first().click();
+await page.waitForTimeout(1500);
+await page.getByRole("button", { name: "Restore the default buttons" }).click();
+await page.waitForTimeout(1500);
+log(
+  (db.store_settings.find((s) => s.key === "collection_filters")?.value ?? "x") === "",
+  "and the default buttons can be put back"
 );
 
 log(errors.length === 0, `no uncaught errors on the way${errors.length ? `: ${errors.join(" | ")}` : ""}`);
