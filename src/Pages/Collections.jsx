@@ -104,6 +104,15 @@ export default function Collections() {
     };
   }, [activeCategory, currentPage, fetchProducts]);
 
+  // A chip click resets the page inside setCategory(), but a navigation from
+  // the navbar, footer or a category tile only changes the URL — leaving the
+  // visitor on page 3 of a shorter category, where the grid reads "nothing
+  // here" even though the category has products. Any change of category is a
+  // new first page.
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeKey]);
+
   const setCategory = (cat) => {
     if (cat.toLowerCase() === "all") {
       setSearchParams({});
@@ -223,7 +232,7 @@ export default function Collections() {
                         : "border-outline-variant/70 text-on-surface-variant hover:border-primary/50 hover:text-primary"
                     }`}
                   >
-                    {cat}
+                    {t(`cat_${cat.toLowerCase().replace(/\s+/g, "_")}`)}
                   </button>
                 );
               })}
@@ -307,7 +316,7 @@ export default function Collections() {
               page={currentPage}
               pageCount={totalPages}
               onChange={goToPage}
-              label="Product pages"
+              label={t("pagination_pages")}
             />
           </div>
         )}

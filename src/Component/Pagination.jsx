@@ -8,6 +8,8 @@
  * it is at 500.
  */
 
+import useTranslation from "../i18n/useTranslation";
+
 const ELLIPSIS = "…";
 
 /**
@@ -48,21 +50,23 @@ export function pageItems(current, pageCount) {
 const ARROW =
   "grid h-9 w-9 shrink-0 place-items-center rounded-full border border-outline-variant text-on-surface-variant transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-30 sm:h-10 sm:w-10";
 
-function Pagination({ page, pageCount, onChange, className = "", label = "Pagination" }) {
+function Pagination({ page, pageCount, onChange, className = "", label }) {
+  const { t } = useTranslation();
+
   if (pageCount <= 1) return null;
 
   const items = pageItems(page, pageCount);
 
   return (
     <nav
-      aria-label={label}
+      aria-label={label || t("pagination_label")}
       className={`flex flex-wrap items-center justify-center gap-1.5 ${className}`}
     >
       <button
         type="button"
         onClick={() => onChange(page - 1)}
         disabled={page <= 1}
-        aria-label="Previous page"
+        aria-label={t("pagination_prev")}
         className={ARROW}
       >
         <span className="material-symbols-outlined text-lg rtl:rotate-180" aria-hidden="true">
@@ -85,7 +89,7 @@ function Pagination({ page, pageCount, onChange, className = "", label = "Pagina
             type="button"
             onClick={() => onChange(item)}
             aria-current={item === page ? "page" : undefined}
-            aria-label={`Page ${item}`}
+            aria-label={t("pagination_page", { n: item })}
             className={`h-9 min-w-9 px-1 rounded-full font-label-md text-sm transition-colors sm:h-10 sm:min-w-10 ${
               item === page
                 ? "bg-primary text-on-primary"
@@ -101,7 +105,7 @@ function Pagination({ page, pageCount, onChange, className = "", label = "Pagina
         type="button"
         onClick={() => onChange(page + 1)}
         disabled={page >= pageCount}
-        aria-label="Next page"
+        aria-label={t("pagination_next")}
         className={ARROW}
       >
         <span className="material-symbols-outlined text-lg rtl:rotate-180" aria-hidden="true">

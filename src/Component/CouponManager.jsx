@@ -3,6 +3,7 @@ import supabase from "../lib/supabase";
 import { useToast } from "../Contexts/ToastContext";
 import { formatDZD } from "../lib/currency";
 import { normalizeCouponCode } from "../lib/coupons";
+import { requireWrote } from "../lib/writeGuard";
 
 /*
  * Promo codes. The checkout checks a code against this table to show the
@@ -114,11 +115,15 @@ export default function CouponManager() {
     setSaving(true);
     try {
       if (editingCode) {
-        const { error } = await supabase
+        // `.select()` makes the database report the rows it actually changed.
+        // Without it a refused update is indistinguishable from a good one.
+        const { data, error } = await supabase
           .from("coupons")
           .update(payload)
-          .eq("code", editingCode);
+          .eq("code", editingCode)
+          .select("code");
         if (error) throw error;
+        requireWrote(data, "coupon");
       } else {
         const { error } = await supabase.from("coupons").insert(payload);
         if (error) {
@@ -141,13 +146,19 @@ export default function CouponManager() {
 
   const toggleActive = async (coupon) => {
     const next = coupon.active === false;
-    const { error } = await supabase
-      .from("coupons")
-      .update({ active: next })
-      .eq("code", coupon.code);
+    try {
+      const { data, error } = await supabase
+        .from("coupons")
+        .update({ active: next })
+        .eq("code", coupon.code)
+        .select("code");
 
-    if (error) {
-      toast.error(`Couldn't update: ${error.message}`);
+      if (error) throw error;
+      // A switched-off coupon that is still live gives away money the owner
+      // believes they stopped, so an empty answer must not read as success.
+      requireWrote(data, "coupon");
+    } catch (err) {
+      toast.error(`Couldn't update: ${String(err?.message || err)}`);
       return;
     }
     setCoupons((prev) =>
@@ -161,13 +172,17 @@ export default function CouponManager() {
     ) {
       return;
     }
-    const { error } = await supabase
-      .from("coupons")
-      .delete()
-      .eq("code", coupon.code);
+    try {
+      const { data, error } = await supabase
+        .from("coupons")
+        .delete()
+        .eq("code", coupon.code)
+        .select("code");
 
-    if (error) {
-      toast.error(`Couldn't delete: ${error.message}`);
+      if (error) throw error;
+      requireWrote(data, "coupon");
+    } catch (err) {
+      toast.error(`Couldn't delete: ${String(err?.message || err)}`);
       return;
     }
     setCoupons((prev) => prev.filter((c) => c.code !== coupon.code));

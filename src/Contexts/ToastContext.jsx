@@ -55,7 +55,7 @@ export function ToastProvider({ children }) {
       {/* Toast container */}
       <div
         aria-live="polite"
-        className="fixed bottom-6 right-6 z-[100] flex flex-col gap-3 pointer-events-none"
+        className="fixed bottom-6 end-6 z-[100] flex flex-col gap-3 pointer-events-none"
       >
         {toasts.map((t) => (
           <div
@@ -69,7 +69,7 @@ export function ToastProvider({ children }) {
             <button
               type="button"
               onClick={() => remove(t.id)}
-              className="ml-2 opacity-70 hover:opacity-100 transition-opacity"
+              className="ms-2 opacity-70 hover:opacity-100 transition-opacity"
               aria-label="Dismiss"
             >
               <span className="material-symbols-outlined text-[16px]">close</span>

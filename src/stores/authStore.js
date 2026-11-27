@@ -204,7 +204,12 @@ const useAuthStore = create((set, get) => ({
   // With a real account signed in on this device we can change the password
   // for real. Otherwise we fall back to the account list in this browser —
   // and we never store the new password in plain text either way.
-  resetPassword: async (email, newPassword) => {
+  //
+  // `currentPassword` is required in the first case: this page is reachable
+  // without a session, so otherwise anyone at an unlocked browser (the shop's
+  // own iPad, say) could set the admin password and lock the owner out of the
+  // account the database trusts.
+  resetPassword: async (email, newPassword, currentPassword) => {
     const normalized = normalizeEmail(email);
     if (!newPassword || String(newPassword).length < 6) {
       throw new Error("Choose a password of at least 6 characters.");
@@ -212,6 +217,22 @@ const useAuthStore = create((set, get) => ({
 
     const sb = await authCurrentSession();
     if (normalizeEmail(sb?.user?.email) === normalized) {
+      if (!currentPassword) {
+        const err = new Error("Enter your current password to choose a new one.");
+        err.code = "needs_current_password";
+        throw err;
+      }
+
+      const check = await authSignIn(normalized, currentPassword);
+      if (check?.offline) {
+        throw new Error(
+          "We couldn't reach the account system just now. Please try again in a moment."
+        );
+      }
+      if (!check?.user) {
+        throw new Error("That current password isn't right.");
+      }
+
       const res = await authUpdatePassword(newPassword);
       if (res.ok) return true;
       throw new Error(

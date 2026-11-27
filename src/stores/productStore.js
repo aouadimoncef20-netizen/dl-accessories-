@@ -11,6 +11,7 @@ import {
   stockForVariant,
   variantsTotalStock,
 } from "../lib/productOptions";
+import { requireWrote, isNoRowsError, REFUSED_MESSAGE } from "../lib/writeGuard";
 
 /** Order items are JSONB, but an older row may still hold them as a string. */
 function parseItems(value) {
@@ -123,6 +124,11 @@ const useProductStore = create((set, get) => ({
   // real admin). The dashboard shows a banner instead of pretending the
   // shop has no orders.
   ordersFromCache: false,
+  // Bumped every time an order is changed or deleted. The dashboard's own
+  // copy of the order list is loaded once, while the Orders tab polls — so
+  // without a signal the Overview tiles kept yesterday's revenue until a
+  // full page reload. Watching this number is that signal.
+  ordersRevision: 0,
 
   // ── Fetch products with filters, sort & pagination ──
   fetchProducts: async (filters = {}) => {
@@ -519,6 +525,12 @@ const useProductStore = create((set, get) => ({
         .select()
         .single();
 
+      // A policy that hides this row is not a missing column: retrying with
+      // fewer columns would fail the same way and bury the real reason.
+      if (result.error && isNoRowsError(result.error)) {
+        throw new Error(REFUSED_MESSAGE);
+      }
+
       // No `variants` column yet — save everything else.
       if (result.error) {
         result = await supabase
@@ -540,6 +552,20 @@ const useProductStore = create((set, get) => ({
           .single();
       }
 
+      // Last resort: the original six columns — the same ladder createProduct
+      // walks. Without it, editing a product on a database that predates
+      // sale_price/is_pack failed outright while adding one still worked.
+      if (result.error) {
+        const { colors: _c, sizes: _s, ...core } = payload;
+        const { sale_price: _sp, is_pack: _ip, ...plain } = core;
+        result = await supabase
+          .from("products")
+          .update({ ...withoutDerivedStock(plain), ...flags })
+          .eq("id", id)
+          .select()
+          .single();
+      }
+
       if (result.error) throw result.error;
 
       const mapped = mapProduct(result.data);
@@ -556,12 +582,17 @@ const useProductStore = create((set, get) => ({
   // ── Delete product (admin) ──
   deleteProduct: async (id) => {
     try {
-      const { error } = await supabase
+      // `.select()` is not decoration: a delete that the row-level security
+      // policy filters away answers with no error at all, just zero rows. The
+      // returned rows are the only proof anything was deleted.
+      const { data, error } = await supabase
         .from("products")
         .delete()
-        .eq("id", id);
+        .eq("id", id)
+        .select("id");
 
       if (error) throw error;
+      requireWrote(data, "product");
 
       set((state) => ({
         products: state.products.filter((p) => p.id !== id),
@@ -980,6 +1011,58 @@ const useProductStore = create((set, get) => ({
     }
   },
 
+  // ── Put an order's goods back on the shelf (admin) ──
+  // place_order() takes the stock the moment the order is placed, so
+  // cancelling or deleting that order has to add it back — otherwise a
+  // cancelled sale keeps the product looking sold out. The database function
+  // lives in SUPABASE_UPGRADE.sql (section 12); a project that has not run it
+  // yet keeps the old behaviour rather than throwing at the admin.
+  restockOrder: async (orderId) => {
+    if (!orderId) return { error: "missing_order" };
+    try {
+      const { error } = await supabase.rpc("restock_order", {
+        p_order_id: orderId,
+      });
+      if (error) {
+        const missing =
+          error.code === "PGRST202" ||
+          /could not find the function|schema cache/i.test(
+            String(error.message || "")
+          );
+        if (missing) return { error: null, skipped: true };
+        throw error;
+      }
+      return { error: null, restocked: true };
+    } catch (err) {
+      return { error: "restock_failed", message: err?.message || String(err) };
+    }
+  },
+
+  // Same, for a caller that already holds the items (an order that is about
+  // to be deleted, so there is no row left to read them from).
+  restockItems: async (items) => {
+    if (!Array.isArray(items) || items.length === 0) {
+      return { error: null, skipped: true };
+    }
+    try {
+      const { error } = await supabase.rpc("restock_items", {
+        p_items: items,
+      });
+      if (error) {
+        const missing =
+          error.code === "PGRST202" ||
+          /could not find the function|schema cache/i.test(
+            String(error.message || "")
+          );
+        if (missing) return { error: null, skipped: true };
+        throw error;
+      }
+      return { error: null, restocked: true };
+    } catch (err) {
+      return { error: "restock_failed", message: err?.message || String(err) };
+    }
+  },
+
   // ── Update any field on an order (admin) ──
   // One function for status, address fixes and courier data, so the dashboard
   // gets a real error back instead of a silent no-op.
@@ -995,6 +1078,9 @@ const useProductStore = create((set, get) => ({
 
       if (error) throw error;
 
+      // A `.single()` update on a row the policy hides errors as PGRST116
+      // ("no rows returned"), so reaching here means the row really changed.
+      set((state) => ({ ordersRevision: state.ordersRevision + 1 }));
       return {
         error: null,
         order: data ? { ...data, items: parseItems(data.items) } : null,
@@ -1020,20 +1106,60 @@ const useProductStore = create((set, get) => ({
     }
   },
 
-  updateOrderStatus: async (orderId, status) => {
+  updateOrderStatus: async (orderId, status, previousStatus) => {
     if (!ORDER_STATUSES.includes(status)) {
       return { error: "bad_status" };
     }
-    return get().updateOrder(orderId, { status });
+
+    const result = await get().updateOrder(orderId, { status });
+    if (result?.error) return result;
+
+    // Cancelling puts the goods back. Only on the transition — re-picking
+    // "Cancelled" for an order that already was cancelled must not add stock
+    // a second time.
+    if (status === "cancelled" && previousStatus !== "cancelled") {
+      const restock = await get().restockOrder(orderId);
+      if (restock?.error) {
+        return {
+          ...result,
+          warning:
+            "The order is cancelled, but its stock couldn't be returned. Check the product stock by hand.",
+        };
+      }
+    }
+
+    return result;
   },
 
   // ── Delete an order (admin: mistakes and test orders) ──
-  deleteOrder: async (orderId) => {
+  // `status` is what the row currently says. Unless it is already cancelled,
+  // its goods are still off the shelf. The delete hands the row back, so the
+  // stock goes back from that copy — deleting first and restocking second
+  // means a refused delete cannot add stock the shop never got back.
+  deleteOrder: async (orderId, status) => {
     if (!orderId) return { error: "missing_order" };
+
     try {
-      const { error } = await supabase.from("orders").delete().eq("id", orderId);
+      const { data, error } = await supabase
+        .from("orders")
+        .delete()
+        .eq("id", orderId)
+        .select("*");
       if (error) throw error;
-      return { error: null };
+      // Zero rows means the policy hid it, not that it was deleted.
+      requireWrote(data, "order");
+
+      let warning = null;
+      if (status !== "cancelled") {
+        const restock = await get().restockItems(data[0]?.items);
+        if (restock?.error) {
+          warning =
+            "The order was deleted, but its stock couldn't be returned. Check the product stock by hand.";
+        }
+      }
+
+      set((state) => ({ ordersRevision: state.ordersRevision + 1 }));
+      return { error: null, warning };
     } catch (err) {
       const localOrders = readLocalOrders().filter((o) => o.id !== orderId);
       try {

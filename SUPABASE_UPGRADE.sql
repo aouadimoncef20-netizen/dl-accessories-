@@ -14,7 +14,9 @@
 --     total or oversell the last item
 --   • a strict stock decrement (returns -1 instead of clamping)
 --   • the corrected lookup_order() with the courier tracking number
---   • admin-only delete on orders
+--   • admin-only delete on orders, and restock_order() so a cancelled
+--     or deleted order puts its goods back on the shelf
+--   • contact messages from the contact form
 --
 -- The storefront keeps working if this file has not run yet: the
 -- app falls back to the older insert path. Once it has run, the
@@ -220,6 +222,16 @@ DROP POLICY IF EXISTS "Anyone can view gallery images" ON gallery_images;
 CREATE POLICY "Anyone can view gallery images"
   ON gallery_images FOR SELECT TO anon, authenticated
   USING (active = true);
+
+-- The public policy above hides a switched-off image from everybody —
+-- including the dashboard. Without this second policy, unticking "Show on
+-- the public gallery" made the photo vanish from the admin list with no way
+-- to tick it back on. Policies for the same command are OR'd, so the admin
+-- sees every row and the shop still sees only the active ones.
+DROP POLICY IF EXISTS "Admin sees every gallery image" ON gallery_images;
+CREATE POLICY "Admin sees every gallery image"
+  ON gallery_images FOR SELECT TO authenticated
+  USING ((auth.jwt() ->> 'email') = 'zaki1@dlaccessories.com');
 
 DROP POLICY IF EXISTS "Only the admin changes gallery images" ON gallery_images;
 CREATE POLICY "Only the admin changes gallery images"
@@ -578,11 +590,18 @@ BEGIN
   v_total := GREATEST(0, v_subtotal - v_discount) + v_shipping;
 
   -- ── Write the order ──
+  -- A phone order typed into the dashboard is the customer's, not the
+  -- shop's: stamping it with the admin's own uid would file it under the
+  -- admin's "My orders" page and hide it from nobody. The admin session
+  -- writes NULL there instead.
   INSERT INTO orders (
     user_id, customer_name, phone, phone_digits, address, state,
     commune, wilaya_code, delivery_type, items, total, status, customer_note
   ) VALUES (
-    auth.uid()::text,
+    CASE
+      WHEN (auth.jwt() ->> 'email') = 'zaki1@dlaccessories.com' THEN NULL
+      ELSE auth.uid()::text
+    END,
     btrim(p_customer_name),
     NULLIF(btrim(COALESCE(p_phone, '')), ''),
     regexp_replace(COALESCE(p_phone, ''), '\D', '', 'g'),
@@ -780,12 +799,231 @@ CREATE POLICY "Only the admin deletes orders"
 
 
 -- ────────────────────────────────────────────────────────────
--- 11. Check it worked
+-- 11. Contact messages
+--
+--    The contact form used to say "Message Sent" without sending
+--    anything anywhere. It writes here now, and the dashboard has a
+--    Messages tab that reads this table. Anyone may send one; only the
+--    admin may read them, because they contain a customer's name and
+--    email address.
+-- ────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name        TEXT NOT NULL,
+  email       TEXT NOT NULL,
+  topic       TEXT,
+  message     TEXT NOT NULL,
+  handled     BOOLEAN NOT NULL DEFAULT false,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS contact_messages_created_idx
+  ON contact_messages (created_at DESC);
+
+ALTER TABLE contact_messages ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Anyone can send a message" ON contact_messages;
+CREATE POLICY "Anyone can send a message"
+  ON contact_messages FOR INSERT TO anon, authenticated
+  WITH CHECK (
+    char_length(btrim(name)) BETWEEN 1 AND 200
+    AND char_length(btrim(message)) BETWEEN 1 AND 4000
+    AND email LIKE '%_@_%.__%'
+  );
+
+DROP POLICY IF EXISTS "Only the admin reads messages" ON contact_messages;
+CREATE POLICY "Only the admin reads messages"
+  ON contact_messages FOR SELECT TO authenticated
+  USING ((auth.jwt() ->> 'email') = 'zaki1@dlaccessories.com');
+
+DROP POLICY IF EXISTS "Only the admin handles messages" ON contact_messages;
+CREATE POLICY "Only the admin handles messages"
+  ON contact_messages FOR UPDATE TO authenticated
+  USING ((auth.jwt() ->> 'email') = 'zaki1@dlaccessories.com')
+  WITH CHECK ((auth.jwt() ->> 'email') = 'zaki1@dlaccessories.com');
+
+DROP POLICY IF EXISTS "Only the admin deletes messages" ON contact_messages;
+CREATE POLICY "Only the admin deletes messages"
+  ON contact_messages FOR DELETE TO authenticated
+  USING ((auth.jwt() ->> 'email') = 'zaki1@dlaccessories.com');
+
+
+-- ────────────────────────────────────────────────────────────
+-- 12. Put stock back when an order is cancelled or deleted
+--     place_order() takes the goods off the shelf the moment the
+--     order is placed. Cancelling or deleting that order used to
+--     leave them off the shelf forever, so a cancelled sale kept
+--     the product looking sold out. This adds the pieces back —
+--     to the same colour/size row they were taken from.
+--
+--     Admin only: a customer must not be able to call it and
+--     invent stock.
+-- ────────────────────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION restock_items(p_items JSONB)
+RETURNS INT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_line   RECORD;
+  v_qty    INT;
+  v_color  TEXT;
+  v_size   TEXT;
+  v_put    INT := 0;
+BEGIN
+  IF (auth.jwt() ->> 'email') IS DISTINCT FROM 'zaki1@dlaccessories.com' THEN
+    RAISE EXCEPTION 'NOT_ADMIN';
+  END IF;
+
+  IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' THEN
+    RETURN 0;
+  END IF;
+
+  FOR v_line IN
+    SELECT * FROM jsonb_to_recordset(p_items)
+      AS x(id UUID, qty INT, color TEXT, size TEXT)
+  LOOP
+    v_qty := GREATEST(COALESCE(v_line.qty, 0), 0);
+    IF v_qty = 0 OR v_line.id IS NULL THEN
+      CONTINUE;
+    END IF;
+
+    v_color := btrim(COALESCE(v_line.color, ''));
+    v_size  := btrim(COALESCE(v_line.size, ''));
+    v_put   := v_put + v_qty;
+
+    -- Same colour/size row the order took from.
+    IF (v_color <> '' OR v_size <> '')
+       AND EXISTS (
+         SELECT 1 FROM products
+          WHERE id = v_line.id
+            AND variants IS NOT NULL
+            AND jsonb_typeof(variants) = 'array'
+            AND jsonb_array_length(variants) > 0
+            AND EXISTS (
+              SELECT 1 FROM jsonb_array_elements(variants) e
+               WHERE lower(btrim(COALESCE(e->>'color', ''))) = lower(v_color)
+                 AND lower(btrim(COALESCE(e->>'size', '')))  = lower(v_size)
+            )
+       ) THEN
+
+      UPDATE products p
+         SET variants = (
+               SELECT jsonb_agg(
+                        CASE
+                          WHEN lower(btrim(COALESCE(e->>'color', ''))) = lower(v_color)
+                           AND lower(btrim(COALESCE(e->>'size', '')))  = lower(v_size)
+                          THEN jsonb_set(
+                                 e,
+                                 '{stock}',
+                                 to_jsonb(COALESCE((e->>'stock')::INT, 0) + v_qty)
+                               )
+                          ELSE e
+                        END
+                      )
+                 FROM jsonb_array_elements(p.variants) e
+             )
+       WHERE p.id = v_line.id;
+
+      UPDATE products p
+         SET stock = (
+               SELECT COALESCE(SUM(COALESCE((e->>'stock')::INT, 0)), 0)
+                 FROM jsonb_array_elements(p.variants) e
+             )
+       WHERE p.id = v_line.id;
+
+    ELSIF EXISTS (
+      SELECT 1 FROM products
+       WHERE id = v_line.id
+         AND variants IS NOT NULL
+         AND jsonb_typeof(variants) = 'array'
+         AND jsonb_array_length(variants) > 0
+    ) THEN
+      -- A phone order with no colour or size: the goods came off the grid
+      -- earliest combination first, so put them back the same way.
+      UPDATE products p
+         SET variants = (
+               SELECT jsonb_agg(
+                        jsonb_set(g.elem, '{stock}', to_jsonb(g.new_stock::INT))
+                        ORDER BY g.ord
+                      )
+                 FROM (
+                   SELECT elem, ord,
+                          COALESCE((elem->>'stock')::INT, 0)
+                          + GREATEST(
+                              v_qty - COALESCE(
+                                SUM(COALESCE((elem->>'stock')::INT, 0))
+                                  OVER (ORDER BY ord
+                                        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),
+                                0),
+                              0),
+                              0
+                            ) AS new_stock
+                     FROM jsonb_array_elements(p.variants) WITH ORDINALITY AS t(elem, ord)
+                 ) g
+             )
+       WHERE p.id = v_line.id;
+
+      UPDATE products p
+         SET stock = (
+               SELECT COALESCE(SUM(COALESCE((e->>'stock')::INT, 0)), 0)
+                 FROM jsonb_array_elements(p.variants) e
+             )
+       WHERE p.id = v_line.id;
+
+    ELSE
+      -- Plain stock figure. NULL means the shop does not count it, so
+      -- there is nothing to add back.
+      UPDATE products
+         SET stock = stock + v_qty
+       WHERE id = v_line.id
+         AND stock IS NOT NULL;
+    END IF;
+  END LOOP;
+
+  RETURN v_put;
+END;
+$$;
+
+-- Wrapper for the "cancel an order" path, where the row is still there and
+-- the admin only has its id.
+CREATE OR REPLACE FUNCTION restock_order(p_order_id UUID)
+RETURNS INT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_items JSONB;
+BEGIN
+  IF (auth.jwt() ->> 'email') IS DISTINCT FROM 'zaki1@dlaccessories.com' THEN
+    RAISE EXCEPTION 'NOT_ADMIN';
+  END IF;
+
+  SELECT items INTO v_items FROM orders WHERE id = p_order_id;
+  IF v_items IS NULL THEN
+    RETURN 0;
+  END IF;
+
+  RETURN restock_items(v_items);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION restock_items(JSONB) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION restock_items(JSONB) TO authenticated;
+
+REVOKE ALL ON FUNCTION restock_order(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION restock_order(UUID) TO authenticated;
+
+
+-- ────────────────────────────────────────────────────────────
+-- 13. Check it worked
 -- ────────────────────────────────────────────────────────────
 -- SELECT count(*) FROM delivery_zones;              -- 58
 -- SELECT count(*) FROM dhd_wilayas;                 -- 55 after dhd:sync
 -- SELECT count(*) FROM dhd_communes;                -- ~1500 after dhd:sync
--- SELECT proname FROM pg_proc WHERE proname IN ('place_order','decrement_product_stock','lookup_order');
+-- SELECT proname FROM pg_proc WHERE proname IN ('place_order','decrement_product_stock','restock_order','lookup_order');
 -- SELECT tablename, policyname, cmd FROM pg_policies
---  WHERE tablename IN ('orders','delivery_zones','store_settings','gallery_images','coupons')
+--  WHERE tablename IN ('orders','delivery_zones','store_settings','gallery_images','coupons','contact_messages')
 --  ORDER BY tablename, policyname;

@@ -1,8 +1,31 @@
 import { Link } from "react-router-dom";
 import useTranslation from "../i18n/useTranslation";
+import { useToast } from "../Contexts/ToastContext";
+
+const INSTAGRAM = "https://www.instagram.com/dl.accessoires.reghaia/";
 
 function Footer() {
   const { t } = useTranslation();
+  const toast = useToast();
+
+  // These two buttons were `aria-label="Website"` / `"Share"` with no handler
+  // — tapping them did nothing at all. Now one opens the shop's Instagram and
+  // the other really shares the page (or copies its link where the browser has
+  // no share sheet, as on most desktops).
+  const share = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "DL Accessories", url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast.success(t("share_copied"));
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      toast.error(t("share_failed"));
+    }
+  };
 
   return (
     <footer className="bg-surface-container-low w-full py-section-gap px-margin-mobile md:px-margin-desktop">
@@ -16,17 +39,22 @@ function Footer() {
             {t("footer_desc")}
           </p>
           <div className="flex gap-4">
-            <button
+            <a
+              href={INSTAGRAM}
+              target="_blank"
+              rel="noopener noreferrer"
               className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-primary hover:bg-primary hover:text-white transition-all duration-300"
-              aria-label="Website"
+              aria-label="Instagram"
             >
-              <span className="material-symbols-outlined text-sm">public</span>
-            </button>
+              <span className="material-symbols-outlined text-sm" aria-hidden="true">photo_camera</span>
+            </a>
             <button
+              type="button"
+              onClick={share}
               className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-primary hover:bg-primary hover:text-white transition-all duration-300"
-              aria-label="Share"
+              aria-label={t("share")}
             >
-              <span className="material-symbols-outlined text-sm">share</span>
+              <span className="material-symbols-outlined text-sm" aria-hidden="true">share</span>
             </button>
           </div>
         </div>

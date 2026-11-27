@@ -8,6 +8,7 @@ import {
   stopDeskExtraFor,
 } from "../lib/shipping";
 import { WILAYAS } from "../lib/wilayas";
+import { INSTAGRAM_SETTING_KEY, parseInstagramPhotos } from "../Data/instagram";
 
 /*
  * Delivery prices live in the database now (`delivery_zones` and
@@ -33,6 +34,10 @@ const useSettingsStore = create((set, get) => ({
   freeDeliveryOver: 0,
   loaded: false,
   loading: false,
+  // The home page's Instagram strip. `null` means "the shop has never chosen
+  // photos" — Home then shows the built-in six. An array (even an empty one)
+  // is the shop's own choice.
+  instagramPhotos: null,
 
   fetchConfig: async () => {
     if (get().loading) return;
@@ -92,6 +97,27 @@ const useSettingsStore = create((set, get) => ({
       // Keep the fallback prices — a settings outage must not close the shop.
     } finally {
       set({ loaded: true, loading: false });
+    }
+  },
+
+  /**
+   * The home page's Instagram strip, as the shop saved it.
+   *
+   * A read failure leaves `instagramPhotos` alone: the built-in photographs are
+   * a complete, correct page, so a settings outage must not blank the section.
+   */
+  fetchInstagram: async () => {
+    try {
+      const { data, error } = await supabase
+        .from("store_settings")
+        .select("value")
+        .eq("key", INSTAGRAM_SETTING_KEY)
+        .maybeSingle();
+
+      if (error) throw error;
+      set({ instagramPhotos: parseInstagramPhotos(data?.value) });
+    } catch {
+      // Keep whatever is on screen (usually the built-in photos).
     }
   },
 

@@ -4,6 +4,7 @@ import PageTransition from "../Component/PageTransition";
 import SEO from "../Component/SEO";
 import ScrollReveal from "../Component/ScrollReveal";
 import useTranslation from "../i18n/useTranslation";
+import { useToast } from "../Contexts/ToastContext";
 import supabase from "../lib/supabase";
 
 /*
@@ -25,8 +26,37 @@ function Gallery() {
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const [images, setImages] = useState(galleryData);
   const { t } = useTranslation();
+  const toast = useToast();
   const openLightbox = (index) => setLightboxIndex(index);
   const closeLightbox = () => setLightboxIndex(null);
+
+  // The lightbox covers the page, so Escape has to close it — otherwise the
+  // only way out is the small close button.
+  useEffect(() => {
+    if (lightboxIndex === null) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setLightboxIndex(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [lightboxIndex]);
+
+  // Sharing a photograph — the heart here used to be a button with no handler
+  // on something that is not a product and cannot be saved.
+  const shareImage = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: document.title, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast.success(t("share_copied"));
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      toast.error(t("share_failed"));
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -117,7 +147,7 @@ function Gallery() {
               </div>
             </ScrollReveal>
             <ScrollReveal direction="right" distance={40} delay={0.15}>
-              <div className="md:pl-12">
+              <div className="md:ps-12">
                 <h2 className="font-display-lg text-display-lg-mobile md:text-display-lg mb-8 leading-tight">
                   {t("gallery_cta_title_1")} <br />{t("gallery_cta_title_2")}
                 </h2>
@@ -133,23 +163,39 @@ function Gallery() {
       </PageTransition>
 
       {current && (
-        <div className="fixed inset-0 z-[100] bg-white/95 backdrop-blur-sm flex items-center justify-center p-4 md:p-8" onClick={closeLightbox}>
-          <button className="absolute top-8 right-8 text-on-surface hover:opacity-50 transition-opacity z-10" onClick={closeLightbox}>
-            <span className="material-symbols-outlined text-4xl">close</span>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={current.title || t("nav_gallery")}
+          className="fixed inset-0 z-[100] bg-white/95 backdrop-blur-sm flex items-center justify-center p-4 md:p-8"
+          onClick={closeLightbox}
+        >
+          <button
+            type="button"
+            aria-label={t("gallery_close")}
+            className="absolute top-8 end-8 text-on-surface hover:opacity-50 transition-opacity z-10"
+            onClick={closeLightbox}
+          >
+            <span className="material-symbols-outlined text-4xl" aria-hidden="true">close</span>
           </button>
           <div className="max-w-4xl w-full h-full flex flex-col md:flex-row items-center gap-6 md:gap-12 overflow-y-auto md:overflow-hidden py-8 md:py-12" onClick={(e) => e.stopPropagation()}>
             <div className="w-full md:w-2/3 h-full flex items-center justify-center">
               <img className="max-w-full max-h-full object-contain rounded-sm custom-shadow" src={current.image} alt={current.title} />
             </div>
-            <div className="w-full md:w-1/3 text-left">
+            <div className="w-full md:w-1/3 text-start">
               <h3 className="font-headline-md text-headline-md mb-4 text-primary">{current.title}</h3>
               <p className="font-body-md text-body-md text-on-surface-variant mb-8">{current.desc}</p>
               <div className="flex items-center gap-4">
                 <Link to="/collections" className="flex-1 px-8 py-3 bg-primary text-on-primary rounded-full font-label-md text-label-md text-center">
                   {t("gallery_shop_item")}
                 </Link>
-                <button className="p-3 border border-outline-variant rounded-full hover:bg-surface-container transition-colors">
-                  <span className="material-symbols-outlined">favorite</span>
+                <button
+                  type="button"
+                  onClick={shareImage}
+                  aria-label={t("share")}
+                  className="p-3 border border-outline-variant rounded-full hover:bg-surface-container transition-colors"
+                >
+                  <span className="material-symbols-outlined" aria-hidden="true">share</span>
                 </button>
               </div>
             </div>

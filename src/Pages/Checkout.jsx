@@ -617,7 +617,7 @@ function Checkout() {
 
   return (
     <main className="pt-32 pb-section-gap px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto">
-      <SEO title={t("checkout_title")} description={t("checkout_title")} />
+      <SEO title={t("checkout_title")} description={t("checkout_seo_desc")} />
       <h1 className="font-display-lg text-display-lg-mobile md:text-display-lg mb-10">
         {t("checkout_title")}
       </h1>

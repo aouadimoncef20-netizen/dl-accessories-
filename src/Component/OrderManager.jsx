@@ -401,8 +401,8 @@ function OrderManager() {
     return acc;
   }, {});
 
-  const handleStatus = async (orderId, newStatus) => {
-    const result = await updateOrderStatus(orderId, newStatus);
+  const handleStatus = async (orderId, newStatus, previousStatus) => {
+    const result = await updateOrderStatus(orderId, newStatus, previousStatus);
     if (result?.error) {
       // Say it failed. A green toast on a write that never happened means the
       // parcel never goes out and nobody notices.
@@ -416,7 +416,9 @@ function OrderManager() {
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
     );
-    toast.success(`Order marked as ${statusMeta(newStatus).label.toLowerCase()}`);
+    // The status change landed; only the stock return did not.
+    if (result?.warning) toast.info(result.warning);
+    else toast.success(`Order marked as ${statusMeta(newStatus).label.toLowerCase()}`);
   };
 
   const openEdit = (order) => {
@@ -483,7 +485,7 @@ function OrderManager() {
     const ref = `#${String(order.id).slice(0, 8)}`;
     if (!window.confirm(`Delete order ${ref}? This cannot be undone.`)) return;
 
-    const result = await deleteOrder(order.id);
+    const result = await deleteOrder(order.id, order.status);
     if (result?.error) {
       toast.error(
         result.message
@@ -494,7 +496,8 @@ function OrderManager() {
     }
     setOrders((prev) => prev.filter((o) => o.id !== order.id));
     setExpanded(null);
-    toast.success(`Order ${ref} deleted`);
+    if (result?.warning) toast.info(result.warning);
+    else toast.success(`Order ${ref} deleted`);
   };
 
   // ── Taking an order by phone ───────────────────────────────────────────
@@ -722,6 +725,11 @@ function OrderManager() {
 
     const cell = (value) => {
       const text = String(value ?? "");
+      // A phone number is text. Excel reads a bare 0555123456 as a number and
+      // drops the leading 0, so every exported order came back unreachable.
+      // `="…"` is the standard way to force a cell to text and still display
+      // the digits as typed.
+      if (/^0\d{6,}$/.test(text)) return `="${text}"`;
       return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
     };
 
@@ -766,7 +774,20 @@ function OrderManager() {
     const rows = (order.items || [])
       .map(
         (item) =>
-          `<tr><td>${escapeHtml(item.name)}${item.variant ? ` — ${escapeHtml(item.variant)}` : ""}</td>` +
+          // place_order() stores the colour and the size in their own columns
+          // (`variant` is only the label the product page built), so printing
+          // `variant` alone left phone orders without a size on the slip.
+          `<tr><td>${escapeHtml(item.name)}${
+            item.color || item.size
+              ? ` — ${escapeHtml(
+                  [item.color && `Colour: ${item.color}`, item.size && `Size: ${item.size}`]
+                    .filter(Boolean)
+                    .join(" · ")
+                )}`
+              : item.variant
+                ? ` — ${escapeHtml(item.variant)}`
+                : ""
+          }</td>` +
           `<td style="text-align:center">${item.qty}</td>` +
           `<td style="text-align:right">${formatDZD(item.price * item.qty)}</td></tr>`
       )
@@ -866,12 +887,12 @@ function OrderManager() {
           </div>
           <div className="flex items-center gap-2.5">
             <div className="relative flex-1 lg:flex-none">
-              <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary text-[20px]">
+              <span className="material-symbols-outlined absolute start-3.5 top-1/2 -translate-y-1/2 text-secondary text-[20px]">
                 search
               </span>
               <input
                 type="text"
-                className="form-input pl-11 pr-4 py-3 text-base w-full lg:w-80"
+                className="form-input ps-11 pe-4 py-3 text-base w-full lg:w-80"
                 placeholder="Search name, phone, ID..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -1168,7 +1189,7 @@ function OrderManager() {
                             </div>
                             <div className="flex justify-between">
                               <span className="text-secondary">Address</span>
-                              <span className="text-on-surface text-right max-w-[220px] font-medium">{order.address || "—"}</span>
+                              <span className="text-on-surface text-end max-w-[220px] font-medium">{order.address || "—"}</span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-secondary">State</span>
@@ -1244,7 +1265,7 @@ function OrderManager() {
                                   key={s.value}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleStatus(order.id, s.value);
+                                    handleStatus(order.id, s.value, order.status);
                                   }}
                                   className={`px-3 py-1.5 rounded-lg font-label-sm transition-all flex items-center gap-1 ${
                                     order.status === s.value
@@ -1817,7 +1838,7 @@ function OrderManager() {
                           className="w-16 form-input py-1 text-sm text-center"
                           aria-label={`Quantity of ${line.name}`}
                         />
-                        <span className="w-24 text-sm text-primary text-right">
+                        <span className="w-24 text-sm text-primary text-end">
                           {formatDZD(line.price * line.qty)}
                         </span>
                         <button

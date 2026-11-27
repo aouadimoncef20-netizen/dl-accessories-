@@ -396,6 +396,160 @@ async function trackOrder({ withFunction }) {
 await trackOrder({ withFunction: true });
 await trackOrder({ withFunction: false });
 
+/* ══════════════════════════════════════════════════════════
+   PHASE 5 — the admin panel
+
+   The write path this proves: PostgREST answers a DELETE that a
+   row-level security policy filtered away with no error and no rows, so
+   the dashboard used to toast "removed" over a product that was still
+   live. A delete must ask for the rows it touched and report an empty
+   answer as the refusal it is.
+   ══════════════════════════════════════════════════════════ */
+{
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  const ADMIN = {
+    id: "11111111-2222-3333-4444-555555555555",
+    aud: "authenticated",
+    role: "authenticated",
+    email: "zaki1@dlaccessories.com",
+    created_at: "2026-09-01T10:00:00Z",
+    user_metadata: { name: "Zaki" },
+    app_metadata: {},
+  };
+
+  const product = (id, name, price, stock) => ({
+    id,
+    name,
+    price,
+    stock,
+    category: "Rings",
+    image_url: "",
+    description: "",
+    sale_price: null,
+    is_pack: false,
+    best_seller: false,
+    featured: false,
+    new_arrival: false,
+    colors: [],
+    sizes: [],
+    variants: [],
+  });
+
+  const PRODUCTS = [
+    product("aaaaaaaa-0000-1111-2222-333333333333", "Éclat Signet Ring", 4500, 6),
+    product("bbbbbbbb-0000-1111-2222-333333333333", "Lune Bracelet", 3200, 4),
+  ];
+
+  let deletes = 0;
+
+  await page.route("**/*.supabase.co/**", async (route) => {
+    const req = route.request();
+    const url = req.url();
+    if (process.env.DEBUG_ADMIN) console.log("REQ", req.method(), url);
+    const json = (body, status = 200) =>
+      route.fulfill({
+        status,
+        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+        body: JSON.stringify(body),
+      });
+
+    if (url.includes("/auth/v1/token")) {
+      return json({
+        access_token: "stub-access-token",
+        token_type: "bearer",
+        expires_in: 3600,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        refresh_token: "stub-refresh-token",
+        user: ADMIN,
+      });
+    }
+    if (url.includes("/auth/v1/user")) return json(ADMIN);
+    if (url.includes("/auth/v1/logout")) return json({});
+
+    if (url.includes("/rest/v1/products") && req.method() === "DELETE") {
+      deletes += 1;
+      // 1st delete: the policy hides the row — no error, zero rows.
+      // 2nd delete: accepted, and the row comes back.
+      return json(deletes === 1 ? [] : [{ id: PRODUCTS[1].id }]);
+    }
+    if (url.includes("/rest/v1/products")) {
+      // The catalogue read pages with `range()` until the count says it is
+      // done; without Content-Range it would ask again for ever.
+      return route.fulfill({
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Access-Control-Allow-Origin": "*",
+          // The browser only lets the client read Content-Range if the
+          // response says so — without it the catalogue pages for ever.
+          "Access-Control-Expose-Headers": "Content-Range",
+          "Content-Range": `0-${PRODUCTS.length - 1}/${PRODUCTS.length}`,
+        },
+        body: JSON.stringify(PRODUCTS),
+      });
+    }
+
+    return json([]);
+  });
+
+  const bodyText = async () => (await page.locator("body").textContent()) || "";
+
+  await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+  await page.fill('input[type="email"]', "zaki1@dlaccessories.com");
+  await page.fill('input[type="password"]', "secret123");
+  await page.locator('button[type="submit"]').click();
+  await page.waitForTimeout(2500);
+
+  // `networkidle` never settles here: the Orders tab polls every 15 seconds.
+  await page.goto(`${BASE}/admin`, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(3000);
+  log(/DL Admin/.test(await bodyText()), "the dashboard opens for the Supabase admin account");
+  log(
+    !/offline admin password/.test(await bodyText()),
+    "and the offline-admin warning is not shown for a real account"
+  );
+
+  await page.getByRole("button", { name: /Products/ }).first().click();
+  await page.waitForTimeout(1500);
+  if (process.env.DEBUG_ADMIN) console.log((await bodyText()).slice(0, 1200));
+  log(/Éclat Signet Ring/.test(await bodyText()), "the Products tab lists the catalogue");
+
+  // ── A delete the database refuses ──
+  await page.locator('[aria-label="Delete Éclat Signet Ring"]').click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.waitForTimeout(1500);
+
+  const afterRefusal = await bodyText();
+  log(
+    /refused this change/i.test(afterRefusal),
+    "a delete the database refuses is reported as a failure, not toasted as success"
+  );
+  log(
+    /Éclat Signet Ring/.test(afterRefusal),
+    "and the product is still on the list, where it really still is"
+  );
+
+  // ── A delete the database accepts ──
+  await page.locator('[aria-label="Delete Lune Bracelet"]').click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.waitForTimeout(1500);
+
+  const afterDelete = await bodyText();
+  log(/removed/.test(afterDelete), "a delete the database accepts still reports success");
+  // Counted by the card's own button rather than by text: the success toast
+  // quotes the product's name, so the name is still on the page.
+  log(
+    (await page.locator('[aria-label^="Delete "]').count()) === 1,
+    "and the product leaves the list"
+  );
+
+  log(errors.length === 0, `no uncaught errors in the admin panel${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+  await page.close();
+}
+
 await browser.close();
 server.close();
 

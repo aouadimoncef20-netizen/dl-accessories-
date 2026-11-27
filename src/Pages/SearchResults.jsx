@@ -2,7 +2,9 @@ import { useState, useEffect } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import ProductCard from "../Component/ProductCard";
 import Pagination from "../Component/Pagination";
+import SEO from "../Component/SEO";
 import useProductStore from "../stores/productStore";
+import useTranslation from "../i18n/useTranslation";
 
 // Same page size as the collections grid, so the shop moves at one rhythm.
 const PER_PAGE = 12;
@@ -14,6 +16,7 @@ function SearchResults() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const { products, fetchProducts, loading } = useProductStore();
+  const { t } = useTranslation();
 
   // A new search starts at page one. Adjusting during render (rather than in
   // an effect) means the fetch below never runs once for the old page.
@@ -56,15 +59,17 @@ function SearchResults() {
 
   return (
     <div className="pt-32 pb-section-gap px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto">
+      <SEO title={t("search_title")} description={t("search_empty")} />
       <div className="mb-12">
-        <h1 className="font-display-lg text-display-lg-mobile md:text-display-lg mb-6">Search</h1>
-        <form onSubmit={handleSubmit} className="max-w-xl">
+        <h1 className="font-display-lg text-display-lg-mobile md:text-display-lg mb-6">{t("search_title")}</h1>
+        <form onSubmit={handleSubmit} className="max-w-xl" role="search">
           <div className="flex items-center border-b-2 border-primary pb-2">
-            <span className="material-symbols-outlined text-primary mr-3">search</span>
+            <span className="material-symbols-outlined text-primary me-3" aria-hidden="true">search</span>
             <input type="text" value={input} onChange={(e) => setInput(e.target.value)}
-              placeholder="Search for accessories..."
+              placeholder={t("search_placeholder")}
+              aria-label={t("search_title")}
               className="w-full min-w-0 bg-transparent text-lg font-body-md text-on-surface placeholder:text-on-surface-variant/50 outline-none py-2" autoFocus />
-            <button type="submit" className="shrink-0 px-4 py-2 sm:px-6 bg-primary text-on-primary rounded-full font-label-sm uppercase tracking-widest hover:opacity-90 transition-opacity">Search</button>
+            <button type="submit" className="shrink-0 px-4 py-2 sm:px-6 bg-primary text-on-primary rounded-full font-label-sm uppercase tracking-widest hover:opacity-90 transition-opacity">{t("search_button")}</button>
           </div>
         </form>
       </div>
@@ -72,8 +77,10 @@ function SearchResults() {
       {query && (
         <p className="font-body-md text-secondary mb-8">
           {total === 0 && !loading
-            ? `No results found for "${query}".`
-            : `Showing ${products.length} of ${total} result${total !== 1 ? "s" : ""} for "${query}".`}
+            ? t("search_no_results", { q: query })
+            : total === 1
+              ? t("search_showing_one", { n: products.length, total, q: query })
+              : t("search_showing_many", { n: products.length, total, q: query })}
         </p>
       )}
 
@@ -94,14 +101,14 @@ function SearchResults() {
           page={page}
           pageCount={pageCount}
           onChange={setPage}
-          label="Search result pages"
+          label={t("search_label")}
           className="mt-14"
         />
       )}
 
       {!query && (
         <div className="text-center py-24">
-          <p className="font-headline-sm text-on-surface-variant mb-6">Search across our entire collection of accessories.</p>
+          <p className="font-headline-sm text-on-surface-variant mb-6">{t("search_empty")}</p>
           <div className="flex flex-wrap justify-center gap-3 max-w-lg mx-auto">
             {["Watches", "Rings", "Bracelets", "Earrings", "Nails", "Lashes", "Necklaces"].map((term) => (
               <Link key={term} to={`/collections?cat=${term}`}

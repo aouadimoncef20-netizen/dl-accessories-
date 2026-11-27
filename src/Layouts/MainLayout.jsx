@@ -5,9 +5,11 @@ import Navbar from "../Component/Navbar";
 import Footer from "../Component/Footer";
 import BackToTop from "../Component/BackToTop";
 import ScrollProgress from "../Component/ScrollProgress";
+import useTranslation from "../i18n/useTranslation";
 
 function MainLayout() {
   const { pathname } = useLocation();
+  const { t } = useTranslation();
 
   useEffect(() => {
     // `html { scroll-behavior: smooth }` applies to programmatic scrolls too,
@@ -23,9 +25,9 @@ function MainLayout() {
       {/* Keyboard visitors land here first: one Tab, one Enter, past the nav. */}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[10000] focus:rounded-full focus:bg-primary focus:px-5 focus:py-3 focus:font-label-md focus:uppercase focus:tracking-widest focus:text-white focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-[10000] focus:rounded-full focus:bg-primary focus:px-5 focus:py-3 focus:font-label-md focus:uppercase focus:tracking-widest focus:text-white focus:shadow-lg"
       >
-        Skip to content
+        {t("skip_to_content")}
       </a>
       <ScrollProgress />
       <Navbar />

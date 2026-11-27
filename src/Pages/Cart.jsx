@@ -22,7 +22,7 @@ function Cart() {
   return (
     <PageTransition>
     <div className="pt-32 pb-section-gap px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto">
-      <SEO title={t("cart_title")} description={t("cart_title")} />
+      <SEO title={t("cart_title")} description={t("cart_seo_desc")} />
       <div className="mb-12">
         <h1 className="font-display-lg text-display-lg-mobile md:text-display-lg mb-2">{t("cart_title")}</h1>
         <p className="text-on-surface-variant font-body-md">

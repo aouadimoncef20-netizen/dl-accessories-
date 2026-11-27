@@ -1,8 +1,7 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { motion, useScroll, useTransform, useReducedMotion } from "framer-motion";
 import CategoryCard from "../Component/CategoryCard";
-import TestimonialCard from "../Component/TestimonialCard";
 import HomeProductCard from "../Component/HomeProductCard";
 import { CardSkeleton } from "../Component/LoadingSkeleton";
 import PageTransition from "../Component/PageTransition";
@@ -12,7 +11,9 @@ import SectionHeader from "../Component/SectionHeader";
 import ScrollArrows from "../Component/ScrollArrows";
 import Marquee from "../Component/Marquee";
 import { images } from "../Data/images";
+import { BUILT_IN_INSTAGRAM_PHOTOS } from "../Data/instagram";
 import useProducts from "../Hooks/useProducts";
+import useSettingsStore from "../stores/settingsStore";
 import useTranslation from "../i18n/useTranslation";
 import { formatDZD } from "../lib/currency";
 
@@ -38,21 +39,6 @@ const categories = [
   { name: "Lashes", image: "https://lh3.googleusercontent.com/aida-public/AB6AXuDSvmpss7xhzs__hqie98CLYq6xWuSp9Qt72ClqUKjbJIfNO1yTajwihgaFCrw8AK1F1HrVrZ_cwXCHzQepY-hL9rqlmqqEMhaGrktNtgMyQjN3nFukjA_oXdp9C_ptkDyJDt0mjmA266l0wuez7bB04VmefzNEckmRnEDJG7-2FTomjTIAQz0LFbMr6TZQ1q-lj5nAzvqTWZubdjgAqV48NUpDYXi3axL1IKhb2sR_fGV1jdMODBAc" },
 ];
 
-const testimonials = [
-  { quote: "The quality of the products exceeded all my expectations. It feels premium and works with every outfit.", name: "Elena Roberts", image: images.reviews[0] },
-  { quote: "The most delicate pieces I own. I haven't taken off the link chain since it arrived two months ago. No tarnishing at all.", name: "Sophia Chen", image: images.reviews[1] },
-  { quote: "DL Accessories has become my go-to for gifts. The packaging is as beautiful as the products themselves.", name: "Marcus Thorne", image: "https://lh3.googleusercontent.com/aida-public/AB6AXuCptFgxBV3HbnSzlSFTsz5YYmrxOkMhntbTxOtyQK7k_cfh8SApfrwkx90nIAlsW9ieOYl6TPI-I86uH5RqwN12phua9rewm5i6MyFKOHoLwhiRXt7ZUKaau-mNgGVi886nh4gSEdmchtJ51NxLU5_mHXQSQe6SlpWyXqfXCNJrG66HrmYS79y9UzSwPbMzq_2vzup-n5OQzJmAQM1qoOPwaRtyouIl4-UrX0EhbxRgs5izU06uap" },
-];
-
-const instagramImages = [
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuCOQTU1ESJhF1jmypkLJSVAzG9VMZo02a5J2HhOLyypxfvrbwxtFQVmesyw7TsNuwiB2HMYuAi7PYZ9QWnrCobP66WadqF4vsuoERZ97Z_vaOA2yjDDrMeisl1gAZ80vuhLjJE1JAY3ZhvSfFWo-Fs5edcn82EYhILwUM0bpMZQY-O12v0ruDU0B-q0-Z4ZKHceS1RWJdbKz6ErjNju-n7cwWriax0B3fQGicLtjbnWlvAOBEaxstUf",
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuDaZIlJMXOmGrMgmLG_kwc2Ouj8H5kaOK2HKCFLmrmpRWOFzozUhUMyZPzoFGizvh9AB7BjVkR9peVjaHtj3uxcO2cspVmXSLoDJuK9kLRDrkznKRCt2rPXnM4hDBrcTGnxU-GtEMLwfO-lqbqd5HcbzpGq1fmbgBjrYi1M9pn5nKHC23XmR44-iTcM-eTZMxep10mBlekrgsNToKJsw2uh7xnN8Ud5WzBd8d1F0WrpamS9ukB6ZaAm",
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuBO63obDnF7ABtksR8TEjzkMg4WuaFSxm74gc2reNG3HVXfn_O2Aari920MQT67cAaihswPKRL_cFR7mPWBq932EYpfdZ00uvpcNGXJfjNA4x5v6Boqv_G3wt_f7O3NrwJL8ZsfAAyR04OKuFc4WautIMbG5hy8fQYW9SKX0OpTk_-3T4ScfVmaiXuMuw9GiU6bEtM6vjOvUihLPnRGDa5uvg0ZluA4FpfVZ-YaA-BUImFYFayh-uJp",
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuCgUxzrMmDAayPLb2292dgn0W1TBYzTxham5VF5kJEhMgSAivcwcq_04oSJCH6tr1SNDLcY_KDz16OLHHcK36oxHpRUEdBpwFOeSXMbOd0gn25NXl_ahCtilbPWowA8DDFiCaxyFccL6tIGtJ1Y6ZQzrpR89gmsGj_wDn4ScQpuW9cNGujj07Qg0Miwt1lLYvJqAgw9BCPtESwfNeT7J6cBVA27BTjDC4q0uA5sXLNLgnkVz42wRlMc",
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuBQdV7K5F4yFOsNPXlOTALu_vUk-4nml9rsfLuanneL8Kc9nSg0KPjhUQgWKg3VJSTdGuZPTsPDg3cHqmRVKYROWCM4M3sczygYYV5eN14zV5-Oj5sk0rgTizJtjsipE9V9K4bIq9KEHOkVm8AiSHVYdOy4lVw4wqBxszRCf0u7SSRAlJm9hvHtSJ4kls3nzXBl8xvpz6wL53IPc8LMcsNT8r0Fgh7_kH0p6cCTWHL8FNbdern90iEf",
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuC9Cp-y6zWcR_fv_MkxmacL76-0lCv5o8TZwF9uD5E9_xuEIzqKWVUVdtaXeDMszd5k3MThfymnoByIlytpea5vSKHPcfvroo14kf6HKKEVTfHLHq0fzAiiMCaaAa0Wg_jPxUg8NSgvbAOkGQvuzBgnHJM5_L0QgfpSmBGvDh93jsQjKHwjky9sB3SsSkyYp8RW_cllu5v409xRn69Un7uV71zrYUJnCueomsQRTDTPbi3VYkJIDfL6",
-];
-
 const moodImages = [
   { src: images.moodBoard[0], className: "md:row-span-2" },
   { src: images.moodBoard[1], className: "" },
@@ -72,8 +58,26 @@ const Home = () => {
     bestSeller: true,
     limit: 10,
   });
-  const { t } = useTranslation();
+  // The Instagram strip is the shop's own list once it has one, and the
+  // photographs the site was built with until then (Admin → Instagram).
+  const instagramPhotos = useSettingsStore((s) => s.instagramPhotos);
+  const fetchInstagram = useSettingsStore((s) => s.fetchInstagram);
+  useEffect(() => {
+    fetchInstagram();
+  }, [fetchInstagram]);
+  const instagramImages = instagramPhotos ?? BUILT_IN_INSTAGRAM_PHOTOS;
+  const { t, isRtl } = useTranslation();
   const reduced = useReducedMotion();
+
+  // In Arabic the row is laid out right-to-left, so `scrollLeft` runs negative
+  // and “next” means a smaller value — the arrows have to move the opposite
+  // way or the row jumps away from the direction the arrow points.
+  const scrollBy = (ref, amount) => {
+    ref.current?.scrollBy({ left: isRtl ? -amount : amount, behavior: "smooth" });
+  };
+  const handleScroll = (dir) => scrollBy(scrollRef, dir === "left" ? -300 : 300);
+  const handleCategoryScroll = (dir) => scrollBy(categoryScrollRef, dir === "left" ? -200 : 200);
+  const handleBestSellersScroll = (dir) => scrollBy(bestSellersScrollRef, dir === "left" ? -300 : 300);
 
   // Hero parallax. The photograph drifts up more slowly than the page and
   // dissolves as the next section arrives — enough to feel layered, not enough
@@ -85,18 +89,6 @@ const Home = () => {
   const heroY = useTransform(scrollYProgress, [0, 1], [0, 200]);
   const heroOpacity = useTransform(scrollYProgress, [0, 0.75], [1, 0]);
   const heroScale = useTransform(scrollYProgress, [0, 1], [1, 1.15]);
-
-  const handleScroll = (dir) => {
-    scrollRef.current?.scrollBy({ left: dir === "left" ? -300 : 300, behavior: "smooth" });
-  };
-
-  const handleCategoryScroll = (dir) => {
-    categoryScrollRef.current?.scrollBy({ left: dir === "left" ? -200 : 200, behavior: "smooth" });
-  };
-
-  const handleBestSellersScroll = (dir) => {
-    bestSellersScrollRef.current?.scrollBy({ left: dir === "left" ? -300 : 300, behavior: "smooth" });
-  };
 
   const shopAll = (key) => (
     <Link
@@ -372,7 +364,7 @@ const Home = () => {
                           <span className="material-symbols-outlined text-3xl">image</span>
                         </div>
                       )}
-                      <span className="absolute left-4 top-4 rounded-full bg-primary-container/25 px-3 py-1.5 text-[10px] font-label-sm uppercase tracking-widest text-on-background backdrop-blur-sm">
+                      <span className="absolute start-4 top-4 rounded-full bg-primary-container/25 px-3 py-1.5 text-[10px] font-label-sm uppercase tracking-widest text-on-background backdrop-blur-sm">
                         {t("sellers_badge")}
                       </span>
                     </div>
@@ -429,30 +421,9 @@ const Home = () => {
         </div>
       </section>
 
-      {/* ── REVIEWS ── */}
-      <section className="py-20 md:py-section-gap section-divider">
-        <div className="mx-auto max-w-container-max px-margin-mobile md:px-margin-desktop">
-          <ScrollReveal>
-            <SectionHeader
-              eyebrow={t("reviews_label")}
-              title={t("reviews_title")}
-              description={t("reviews_desc")}
-              align="center"
-              className="mb-14"
-            />
-          </ScrollReveal>
-
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3 lg:gap-8">
-            {testimonials.map((item, idx) => (
-              <ScrollReveal key={item.name} delay={idx * 0.15} direction="up" distance={40}>
-                <TestimonialCard quote={item.quote} name={item.name} image={item.image} />
-              </ScrollReveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── INSTAGRAM ── */}
+      {/* ── INSTAGRAM ── hidden outright when the shop has chosen no photos,
+          rather than leaving a heading over an empty row. */}
+      {instagramImages.length > 0 && (
       <section className="bg-surface-container-low py-20 md:py-section-gap">
         <div className="mx-auto max-w-container-max px-margin-mobile md:px-margin-desktop">
           <ScrollReveal>
@@ -475,8 +446,8 @@ const Home = () => {
           </ScrollReveal>
 
           <div className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 lg:grid-cols-6">
-            {instagramImages.map((src, idx) => (
-              <ScrollReveal key={idx} delay={idx * 0.06} direction="up" distance={20}>
+            {instagramImages.map((photo, idx) => (
+              <ScrollReveal key={`${photo.url}-${idx}`} delay={idx * 0.06} direction="up" distance={20}>
                 <a
                   href="https://www.instagram.com/dl.accessoires.reghaia/"
                   target="_blank"
@@ -484,8 +455,8 @@ const Home = () => {
                   className="group relative block aspect-square overflow-hidden rounded-xl bg-surface-container-low"
                 >
                   <img
-                    src={src}
-                    alt={`Instagram ${idx + 1}`}
+                    src={photo.url}
+                    alt={photo.alt || `Instagram photo ${idx + 1}`}
                     loading="lazy"
                     className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
                   />
@@ -512,6 +483,7 @@ const Home = () => {
           </div>
         </div>
       </section>
+      )}
 
     </div>
     </PageTransition>

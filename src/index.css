@@ -222,6 +222,7 @@ html {
   /* Dark mode component overrides for hardcoded white backgrounds */
   :root:not([data-theme="light"]) .bg-white { background-color: hsl(var(--surface-container-high)); }
   :root:not([data-theme="light"]) .bg-white\/90 { background-color: hsla(var(--surface-container-high), 0.9); }
+  :root:not([data-theme="light"]) .bg-white\/95 { background-color: hsla(var(--surface-container-high), 0.95); }
   :root:not([data-theme="light"]) .bg-white\/60 { background-color: hsla(var(--surface-container-high), 0.6); }
   :root:not([data-theme="light"]) .border-white\/25 { border-color: hsla(var(--on-surface), 0.15); }
   :root:not([data-theme="light"]) .border-white\/40 { border-color: hsla(var(--on-surface), 0.15); }

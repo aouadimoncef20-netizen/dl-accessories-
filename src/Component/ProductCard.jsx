@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import useWishlistStore from "../stores/wishlistStore";
 import { formatDZD } from "../lib/currency";
+import useTranslation from "../i18n/useTranslation";
 
 const PLACEHOLDER = "/placeholder-product.svg";
 
@@ -22,6 +23,7 @@ export default function ProductCard({
 }) {
   const navigate = useNavigate();
   const { isSaved, toggleItem } = useWishlistStore();
+  const { t } = useTranslation();
   const liked = isSaved(id);
 
   // A sale price only counts when it is actually lower — otherwise the card
@@ -60,7 +62,7 @@ export default function ProductCard({
         {/* The two things worth saying before a click: it's on sale, and it's
             a set rather than one piece. */}
         {(onSale || isPack) && (
-          <div className="absolute top-4 left-4 flex flex-col items-start gap-2">
+          <div className="absolute top-4 start-4 flex flex-col items-start gap-2">
             {onSale && (
               <span className="bg-error text-white text-[10px] font-label-sm uppercase tracking-widest px-2.5 py-1 rounded-full">
                 {percentOff > 0 ? `-${percentOff}%` : "Promo"}
@@ -82,7 +84,7 @@ export default function ProductCard({
             whileTap={{ scale: 0.97 }}
             className="w-full py-3 bg-white/90 backdrop-blur-md text-on-surface rounded-full font-label-md text-xs uppercase tracking-widest hover:bg-primary hover:text-white transition-colors soft-glow-shadow"
           >
-            Quick View
+            {t("card_view")}
           </motion.button>
         </div>
 
@@ -90,16 +92,27 @@ export default function ProductCard({
           type="button"
           onClick={(e) => {
             e.preventDefault();
-            toggleItem({ id, name, category, price: charged, image });
+            toggleItem({
+              id,
+              name,
+              category,
+              // Keep both figures so the Favorites page can show the same
+              // struck-through "was" price as the grid it was saved from.
+              price: charged,
+              original_price: onSale ? price : undefined,
+              image,
+            });
           }}
           whileTap={{ scale: 0.85 }}
-          className={`absolute top-4 right-4 backdrop-blur-md p-2 rounded-full transition-colors ${
+          aria-label={liked ? t("card_unsave") : t("card_save")}
+          aria-pressed={liked}
+          className={`absolute top-4 end-4 backdrop-blur-md p-2 rounded-full transition-colors ${
             liked
               ? "bg-primary text-white"
               : "bg-white/60 text-primary hover:bg-white"
           }`}
         >
-          <span className="material-symbols-outlined">favorite</span>
+          <span className="material-symbols-outlined" aria-hidden="true">favorite</span>
         </motion.button>
       </div>
 

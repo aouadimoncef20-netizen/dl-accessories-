@@ -6,10 +6,14 @@ import { formatDZD } from "../lib/currency";
 import useTranslation from "../i18n/useTranslation";
 
 const SUPPORT_EMAIL = "dl.accessoires@gmail.com";
-const STEPS = ["pending", "processing", "shipped", "delivered"];
+// Every status the dashboard can set needs a step here, or the customer's
+// order falls off the tracker (a "confirmed" order used to print the raw
+// translation key instead of a label).
+const STEPS = ["pending", "confirmed", "processing", "shipped", "delivered"];
 
 const STEP_ICONS = {
   pending: "schedule",
+  confirmed: "verified",
   processing: "package_2",
   shipped: "local_shipping",
   delivered: "check_circle",
@@ -156,7 +160,7 @@ function TrackOrder() {
                       DL-{String(order.id).slice(0, 8).toUpperCase()}
                     </p>
                   </div>
-                  <div className="text-right">
+                  <div className="text-end">
                     <p className="font-label-sm text-secondary uppercase tracking-widest mb-1">
                       {t("track_placed")}
                     </p>
@@ -173,21 +177,21 @@ function TrackOrder() {
                     </div>
                   </div>
                 ) : (
-                  <ol className="grid grid-cols-4 gap-2">
+                  <ol className="grid grid-cols-5 gap-1 sm:gap-2">
                     {STEPS.map((step, i) => {
                       const done = i <= stepIndex;
                       return (
                         <li key={step} className="flex flex-col items-center text-center gap-2">
                           <span
-                            className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center ${
                               done ? "bg-primary text-on-primary" : "bg-surface-container-high text-secondary"
                             }`}
                           >
-                            <span className="material-symbols-outlined text-[20px]">
+                            <span className="material-symbols-outlined text-[18px] sm:text-[20px]">
                               {STEP_ICONS[step]}
                             </span>
                           </span>
-                          <span className={`text-[11px] font-label-sm uppercase tracking-wider ${done ? "text-primary" : "text-secondary"}`}>
+                          <span className={`text-[9px] sm:text-[11px] font-label-sm uppercase tracking-wide sm:tracking-wider leading-tight ${done ? "text-primary" : "text-secondary"}`}>
                             {t(`track_status_${step}`)}
                           </span>
                         </li>

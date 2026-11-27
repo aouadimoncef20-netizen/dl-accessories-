@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence, useScroll, useSpring, useReducedMotion } from "framer-motion";
+import useTranslation from "../i18n/useTranslation";
 
 /**
  * A way back to the top that also says where you are.
@@ -10,6 +11,7 @@ import { motion, AnimatePresence, useScroll, useSpring, useReducedMotion } from 
  * page, so it never floats over the hero.
  */
 function BackToTop() {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   const { scrollYProgress } = useScroll();
   const reduced = useReducedMotion();
@@ -40,8 +42,8 @@ function BackToTop() {
           whileHover={{ y: -2 }}
           whileTap={{ scale: 0.94 }}
           onClick={toTop}
-          aria-label="Back to top"
-          className="group fixed bottom-6 left-6 z-50 grid h-12 w-12 place-items-center rounded-full border border-outline-variant/70 bg-surface/90 text-primary shadow-[0_10px_30px_-12px_rgba(0,0,0,0.35)] backdrop-blur-md transition-colors duration-300 hover:border-primary/50 hover:text-primary-fixed-dim"
+          aria-label={t("back_to_top")}
+          className="group fixed bottom-6 start-6 z-50 grid h-12 w-12 place-items-center rounded-full border border-outline-variant/70 bg-surface/90 text-primary shadow-[0_10px_30px_-12px_rgba(0,0,0,0.35)] backdrop-blur-md transition-colors duration-300 hover:border-primary/50 hover:text-primary-fixed-dim"
         >
           {/* progress ring */}
           <svg

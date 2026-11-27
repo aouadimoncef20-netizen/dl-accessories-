@@ -12,6 +12,13 @@ const STATUS_STYLES = {
   cancelled: "bg-error-container text-error",
 };
 
+// A row written without a usable date used to print "Invalid Date" on the
+// customer's own order history. Show a dash instead.
+function formatPlaced(iso) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
+}
+
 function MyOrders() {
   const { user } = useAuthStore();
   const { fetchUserOrders } = useProductStore();
@@ -69,7 +76,7 @@ function MyOrders() {
                     {t("track_reference")} · {String(order.id).slice(0, 8)}
                   </p>
                   <p className="font-label-sm text-secondary">
-                    {t("track_placed")} {new Date(order.created_at).toLocaleDateString()}
+                    {t("track_placed")} {formatPlaced(order.created_at)}
                   </p>
                 </div>
                 <span className={`px-4 py-1 rounded-full text-xs uppercase tracking-widest font-label-sm ${

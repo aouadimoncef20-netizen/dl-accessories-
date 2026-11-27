@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import supabase from "../lib/supabase";
 import { useToast } from "../Contexts/ToastContext";
+import { requireWrote } from "../lib/writeGuard";
 
 /*
  * The gallery used to be six images compiled into the site. They live in
@@ -163,11 +164,13 @@ export default function GalleryManager() {
 
     try {
       if (editingId) {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from("gallery_images")
           .update(payload)
-          .eq("id", editingId);
+          .eq("id", editingId)
+          .select("id");
         if (error) throw error;
+        requireWrote(data, "gallery image");
         setImages((prev) =>
           prev.map((img) => (img.id === editingId ? { ...img, ...payload } : img))
         );
@@ -209,13 +212,17 @@ export default function GalleryManager() {
 
   const toggleActive = async (image) => {
     const next = image.active === false;
-    const { error } = await supabase
-      .from("gallery_images")
-      .update({ active: next })
-      .eq("id", image.id);
+    try {
+      const { data, error } = await supabase
+        .from("gallery_images")
+        .update({ active: next })
+        .eq("id", image.id)
+        .select("id");
 
-    if (error) {
-      toast.error(`Couldn't update: ${error.message}`);
+      if (error) throw error;
+      requireWrote(data, "gallery image");
+    } catch (err) {
+      toast.error(`Couldn't update: ${String(err?.message || err)}`);
       return;
     }
     setImages((prev) =>
@@ -224,13 +231,18 @@ export default function GalleryManager() {
   };
 
   const remove = async (image) => {
-    const { error } = await supabase
-      .from("gallery_images")
-      .delete()
-      .eq("id", image.id);
+    try {
+      const { data, error } = await supabase
+        .from("gallery_images")
+        .delete()
+        .eq("id", image.id)
+        .select("id");
 
-    if (error) {
-      toast.error(`Couldn't delete: ${error.message}`);
+      if (error) throw error;
+      // The photograph is still on the public gallery unless a row came back.
+      requireWrote(data, "gallery image");
+    } catch (err) {
+      toast.error(`Couldn't delete: ${String(err?.message || err)}`);
       return;
     }
     setImages((prev) => prev.filter((img) => img.id !== image.id));
@@ -421,7 +433,7 @@ export default function GalleryManager() {
 
         <button
           type="submit"
-          disabled={saving || uploading || !form.image_url}
+          disabled={saving || uploading || !form.image_url || tableMissing}
           className="w-full sm:w-auto px-8 py-3 rounded-xl bg-primary text-on-primary font-label-md hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           {saving && (
@@ -464,7 +476,7 @@ export default function GalleryManager() {
                     }}
                   />
                   {image.active === false && (
-                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] uppercase tracking-wider">
+                    <span className="absolute top-2 start-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] uppercase tracking-wider">
                       Hidden
                     </span>
                   )}

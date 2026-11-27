@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import useWishlistStore from "../stores/wishlistStore";
 import { formatDZD } from "../lib/currency";
+import useTranslation from "../i18n/useTranslation";
 
 function imgSrc(url) {
   if (!url) return "";
@@ -12,6 +13,7 @@ function imgSrc(url) {
 export default function HomeProductCard({ product, link }) {
   const navigate = useNavigate();
   const { isSaved, toggleItem } = useWishlistStore();
+  const { t } = useTranslation();
   const liked = isSaved(product.id);
   const [imgError, setImgError] = useState(false);
 
@@ -59,7 +61,7 @@ export default function HomeProductCard({ product, link }) {
 
         {/* Promo and pack badges — the two things worth saying before a click */}
         {(onSale || isPack) && (
-          <div className="absolute top-3 left-3 flex flex-col items-start gap-2">
+          <div className="absolute top-3 start-3 flex flex-col items-start gap-2">
             {onSale && (
               <span className="bg-error text-on-error text-[10px] font-label-sm uppercase tracking-widest px-2 py-1 rounded-full">
                 {percentOff > 0 ? `-${percentOff}%` : "Promo"}
@@ -82,7 +84,7 @@ export default function HomeProductCard({ product, link }) {
             whileTap={{ scale: 0.97 }}
             className="w-full py-3 bg-white/90 backdrop-blur-md text-on-surface rounded-full font-label-md text-xs uppercase tracking-widest hover:bg-primary hover:text-white transition-colors soft-glow-shadow"
           >
-            Quick View
+            {t("card_view")}
           </motion.button>
         </div>
 
@@ -95,18 +97,22 @@ export default function HomeProductCard({ product, link }) {
               id: product.id,
               name: product.name,
               category: product.category,
+              // Both figures, so Favorites can show the same "was" price.
               price: charged,
+              original_price: onSale ? product.price : undefined,
               image: primaryImage,
             });
           }}
           whileTap={{ scale: 0.85 }}
-          className={`absolute top-3 right-3 backdrop-blur-md p-2 rounded-full transition-colors ${
+          aria-label={liked ? t("card_unsave") : t("card_save")}
+          aria-pressed={liked}
+          className={`absolute top-3 end-3 backdrop-blur-md p-2 rounded-full transition-colors ${
             liked
               ? "bg-primary text-white"
               : "bg-white/60 text-primary hover:bg-white"
           }`}
         >
-          <span className="material-symbols-outlined text-sm">favorite</span>
+          <span className="material-symbols-outlined text-sm" aria-hidden="true">favorite</span>
         </motion.button>
       </div>
 

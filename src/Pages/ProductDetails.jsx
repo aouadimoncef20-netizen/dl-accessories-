@@ -11,6 +11,7 @@ import SizeGuideModal from "../Component/SizeGuideModal";
 import ImageZoomModal from "../Component/ImageZoomModal";
 import SEO from "../Component/SEO";
 import useProductStore from "../stores/productStore";
+import useWishlistStore from "../stores/wishlistStore";
 import {
   stockForVariant,
   LOW_STOCK,
@@ -193,6 +194,31 @@ function PriceLine({ product }) {
       )}
     </p>
   );
+}
+
+/**
+ * Share this product — via the browser's share sheet where there is one, or by
+ * copying the link on desktop. The button used to be decoration with no
+ * handler at all.
+ */
+function useShare() {
+  const toast = useToast();
+  const { t } = useTranslation();
+
+  return async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: document.title, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast.success(t("share_copied"));
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      toast.error(t("share_failed"));
+    }
+  };
 }
 
 /**
@@ -393,7 +419,7 @@ function Accordion({ title, children }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between py-4 md:py-5 text-left font-label-md uppercase tracking-widest text-on-surface"
+        className="w-full flex items-center justify-between py-4 md:py-5 text-start font-label-md uppercase tracking-widest text-on-surface"
       >
         {title}
         <span
@@ -491,6 +517,7 @@ function WatchDetails({ product, related, onImageClick }) {
   const images = product.images || [];
   const { added, addToBag } = useAddToBag(product);
   const { t } = useTranslation();
+  const share = useShare();
 
   const colorNames = colorCodes.map((c) => c.name);
   const [choice, setChoice] = useState({ color: colorNames[0] || "", size: "" });
@@ -517,8 +544,8 @@ function WatchDetails({ product, related, onImageClick }) {
             <span className="inline-block bg-primary-container/30 text-primary px-3 py-1.5 rounded-full uppercase tracking-widest text-[10px] font-label-sm">
               {t("pd_new_collection")}
             </span>
-            <button type="button" aria-label="Share" className="w-10 h-10 flex items-center justify-center rounded-full border border-outline-variant/30 hover:bg-surface-container-low transition-colors">
-              <span className="material-symbols-outlined">share</span>
+            <button type="button" onClick={share} aria-label={t("share")} className="w-10 h-10 flex items-center justify-center rounded-full border border-outline-variant/30 hover:bg-surface-container-low transition-colors">
+              <span className="material-symbols-outlined" aria-hidden="true">share</span>
             </button>
           </div>
 
@@ -558,6 +585,8 @@ function BraceletDetails({ product, related, onImageClick }) {
   const features = product.features || [];
   const { added, addToBag } = useAddToBag(product);
   const { t } = useTranslation();
+  const { isSaved, toggleItem } = useWishlistStore();
+  const saved = isSaved(product.id);
 
   // A bracelet is sold in colours and lengths — red in 15, green in 14 — and
   // the shop counts each pair separately. Both selectors are driven by what
@@ -629,9 +658,27 @@ function BraceletDetails({ product, related, onImageClick }) {
 
           <div className="hidden md:flex gap-3">
             <AddToBagButton added={added} available={available} onClick={handleAddToBag} className="flex-1" />
-            <button type="button" aria-label="Add to wishlist"
-              className="w-14 h-14 flex items-center justify-center rounded-full border border-outline-variant/30 hover:bg-surface-container-low transition-colors">
-              <span className="material-symbols-outlined">favorite</span>
+            <button
+              type="button"
+              onClick={() =>
+                toggleItem({
+                  id: product.id,
+                  name: product.name,
+                  category: product.category,
+                  price: chargedPrice(product),
+                  original_price: isOnSale(product) ? Number(product.price) : undefined,
+                  image: product.images?.[0] || product.image,
+                })
+              }
+              aria-label={saved ? t("card_unsave") : t("card_save")}
+              aria-pressed={saved}
+              className={`w-14 h-14 flex items-center justify-center rounded-full border transition-colors ${
+                saved
+                  ? "bg-primary text-white border-primary"
+                  : "border-outline-variant/30 hover:bg-surface-container-low"
+              }`}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">favorite</span>
             </button>
           </div>
         </div>

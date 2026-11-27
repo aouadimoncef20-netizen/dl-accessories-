@@ -6,8 +6,10 @@ import ProductManager from "../Component/ProductManager";
 import OrderManager from "../Component/OrderManager";
 import CustomerManager from "../Component/CustomerManager";
 import GalleryManager from "../Component/GalleryManager";
+import InstagramManager from "../Component/InstagramManager";
 import DeliverySettings from "../Component/DeliverySettings";
 import CouponManager from "../Component/CouponManager";
+import MessageManager from "../Component/MessageManager";
 import { formatDZD } from "../lib/currency";
 import { formatShortDate, totalRevenue } from "../lib/format";
 
@@ -23,6 +25,10 @@ const STATUS_COLORS = {
 function AdminDashboard() {
   const { signOut, user } = useAuthStore();
   const { fetchAllOrders, fetchAllProducts, products } = useProductStore();
+  // Bumped by every order change or delete in the store, so the tiles and the
+  // pending badge below follow the Orders tab instead of freezing at whatever
+  // was loaded when the dashboard first opened.
+  const ordersRevision = useProductStore((s) => s.ordersRevision);
   const [tab, setTab] = useState("overview");
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -32,13 +38,22 @@ function AdminDashboard() {
   const offlineAdmin = user?.id === "store-admin";
 
   useEffect(() => {
-    // The whole catalogue, not the first page: the product tab has to search,
-    // count and filter across every row the shop owns.
-    Promise.all([fetchAllOrders(), fetchAllProducts()]).then(([o]) => {
+    let alive = true;
+    fetchAllOrders().then((o) => {
+      if (!alive) return;
       setOrders(o);
       setLoading(false);
     });
-  }, [fetchAllOrders, fetchAllProducts]);
+    return () => {
+      alive = false;
+    };
+  }, [fetchAllOrders, ordersRevision]);
+
+  useEffect(() => {
+    // The whole catalogue, not the first page: the product tab has to search,
+    // count and filter across every row the shop owns.
+    fetchAllProducts();
+  }, [fetchAllProducts]);
 
   const tabs = [
     { key: "overview", label: "Overview", icon: "dashboard" },
@@ -46,8 +61,10 @@ function AdminDashboard() {
     { key: "products", label: "Products", icon: "inventory_2" },
     { key: "customers", label: "Customers", icon: "group" },
     { key: "gallery", label: "Gallery", icon: "photo_library" },
+    { key: "instagram", label: "Instagram", icon: "photo_camera" },
     { key: "delivery", label: "Delivery", icon: "local_shipping" },
     { key: "coupons", label: "Promo codes", icon: "sell" },
+    { key: "messages", label: "Messages", icon: "mail" },
   ];
 
   const pendingOrders = orders.filter((o) => o.status === "pending");
@@ -64,7 +81,7 @@ function AdminDashboard() {
     <div className="min-h-screen bg-background flex">
       {/* Sidebar — wider on large screens, and it scrolls on its own so a
           short laptop window can still reach Sign Out. */}
-      <aside className="hidden md:flex flex-col w-64 lg:w-72 bg-surface border-r border-outline-variant/20 p-5 lg:p-6 fixed h-full overflow-y-auto">
+      <aside className="hidden md:flex flex-col w-64 lg:w-72 bg-surface border-e border-outline-variant/20 p-5 lg:p-6 fixed h-full overflow-y-auto">
         <Link to="/" className="font-display-lg text-[22px] text-primary mb-2">DL Admin</Link>
         <p className="font-label-sm text-secondary mb-8 lg:mb-10">Manage your store</p>
 
@@ -82,7 +99,7 @@ function AdminDashboard() {
               <span className="material-symbols-outlined text-[20px]">{t.icon}</span>
               {t.label}
               {t.key === "orders" && pendingOrders.length > 0 && (
-                <span className="ml-auto w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold">
+                <span className="ms-auto w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold">
                   {pendingOrders.length}
                 </span>
               )}
@@ -156,7 +173,7 @@ function AdminDashboard() {
       {/* Main content — `min-w-0` keeps a wide table or a long product name
           from stretching the whole page sideways. On big screens the room the
           dashboard gained is spent on content, not on margins. */}
-      <main className="flex-1 min-w-0 md:ml-64 lg:ml-72 p-4 pt-28 md:p-8 lg:p-10 xl:p-12">
+      <main className="flex-1 min-w-0 md:ms-64 lg:ms-72 p-4 pt-28 md:p-8 lg:p-10 xl:p-12">
         {/* The built-in password (src/lib/adminAuth.js) is not a Supabase
             account, so the database refuses every change it makes: the
             product form would answer "row-level security" and the listing
@@ -257,7 +274,7 @@ function AdminDashboard() {
                 <div className="space-y-3">
                   <button
                     onClick={() => setTab("products")}
-                    className="w-full flex items-center gap-3 p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-left group"
+                    className="w-full flex items-center gap-3 p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-start group"
                   >
                     <div className="w-10 h-10 rounded-lg bg-primary-container/30 flex items-center justify-center group-hover:bg-primary-container/50 transition-colors">
                       <span className="material-symbols-outlined text-[18px] text-primary">add_box</span>
@@ -266,12 +283,12 @@ function AdminDashboard() {
                       <p className="font-label-md text-on-surface">Add Product</p>
                       <p className="text-[11px] text-secondary">Create a new listing</p>
                     </div>
-                    <span className="material-symbols-outlined text-secondary ml-auto text-[18px]">chevron_right</span>
+                    <span className="material-symbols-outlined text-secondary ms-auto text-[18px]">chevron_right</span>
                   </button>
 
                   <button
                     onClick={() => setTab("orders")}
-                    className="w-full flex items-center gap-3 p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-left group"
+                    className="w-full flex items-center gap-3 p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-start group"
                   >
                     <div className="w-10 h-10 rounded-lg bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center group-hover:bg-amber-200 dark:group-hover:bg-amber-900/70 transition-colors">
                       <span className="material-symbols-outlined text-[18px] text-amber-600">pending_actions</span>
@@ -280,12 +297,12 @@ function AdminDashboard() {
                       <p className="font-label-md text-on-surface">Review Orders</p>
                       <p className="text-[11px] text-secondary">{pendingOrders.length} pending</p>
                     </div>
-                    <span className="material-symbols-outlined text-secondary ml-auto text-[18px]">chevron_right</span>
+                    <span className="material-symbols-outlined text-secondary ms-auto text-[18px]">chevron_right</span>
                   </button>
 
                   <Link
                     to="/collections"
-                    className="flex items-center gap-3 p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-left group"
+                    className="flex items-center gap-3 p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-start group"
                   >
                     <div className="w-10 h-10 rounded-lg bg-green-100 dark:bg-green-900/50 flex items-center justify-center group-hover:bg-green-200 dark:group-hover:bg-green-900/70 transition-colors">
                       <span className="material-symbols-outlined text-[18px] text-green-600">storefront</span>
@@ -294,7 +311,7 @@ function AdminDashboard() {
                       <p className="font-label-md text-on-surface">View Store</p>
                       <p className="text-[11px] text-secondary">See customer view</p>
                     </div>
-                    <span className="material-symbols-outlined text-secondary ml-auto text-[18px]">chevron_right</span>
+                    <span className="material-symbols-outlined text-secondary ms-auto text-[18px]">chevron_right</span>
                   </Link>
                 </div>
               </div>
@@ -330,7 +347,15 @@ function AdminDashboard() {
                   <div className="py-10 text-center">
                     <span className="material-symbols-outlined text-4xl text-outline-variant mb-3 block">receipt_long</span>
                     <p className="font-body-md text-secondary mb-1">No orders yet</p>
-                    <p className="text-xs text-outline-variant">Orders will appear here when customers place them.</p>
+                    {/* Row-level security filters orders down to the admin
+                        account, and it returns an empty list rather than an
+                        error — so "0 orders" is also what a session that
+                        cannot read them looks like. Say which one it is. */}
+                    <p className="text-xs text-outline-variant">
+                      {offlineAdmin
+                        ? "The offline admin password can't read orders — sign in with your Supabase account to see them."
+                        : "Orders will appear here when customers place them."}
+                    </p>
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -351,7 +376,7 @@ function AdminDashboard() {
                           </div>
                           <p className="text-[11px] text-secondary">{formatShortDate(order.created_at)} · {order.items?.length || 0} item{(order.items?.length || 0) !== 1 ? "s" : ""}</p>
                         </div>
-                        <div className="text-right flex-shrink-0">
+                        <div className="text-end flex-shrink-0">
                           <p className="font-label-md text-primary">{formatDZD(order.total)}</p>
                           <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wider font-label-sm mt-0.5 ${STATUS_COLORS[order.status] || STATUS_COLORS.pending}`}>
                             {order.status}
@@ -401,8 +426,10 @@ function AdminDashboard() {
         {tab === "products" && <ProductManager />}
         {tab === "customers" && <CustomerManager />}
         {tab === "gallery" && <GalleryManager />}
+        {tab === "instagram" && <InstagramManager />}
         {tab === "delivery" && <DeliverySettings />}
         {tab === "coupons" && <CouponManager />}
+        {tab === "messages" && <MessageManager />}
       </main>
     </div>
   );

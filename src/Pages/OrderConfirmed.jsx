@@ -25,7 +25,10 @@ function OrderConfirmed() {
     window.scrollTo(0, 0);
   }, []);
 
-  if (!order) {
+  // An order left in the tab by an older build can be missing `form`
+  // entirely. Rendering it would crash on the first `order.form.fullName`,
+  // exactly at the post-purchase moment — send the customer home instead.
+  if (!order || !order.form) {
     return <Navigate to="/" replace />;
   }
 
@@ -118,7 +121,7 @@ function OrderConfirmed() {
       </div>
 
       {/* Order details */}
-      <div className="max-w-lg mx-auto text-left bg-surface-container-low rounded-2xl p-8 soft-glow mb-12">
+      <div className="max-w-lg mx-auto text-start bg-surface-container-low rounded-2xl p-8 soft-glow mb-12">
         <h2 className="font-headline-sm text-headline-sm mb-6">{t("order_delivery_details")}</h2>
         <div className="space-y-2 font-body-md text-secondary">
           <p>{order.form.fullName}</p>

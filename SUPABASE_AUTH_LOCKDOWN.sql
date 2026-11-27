@@ -1,7 +1,17 @@
 -- ============================================================
 -- DL Accessories — Closing the database to strangers
 -- ============================================================
---  RUN THIS LAST. Not before.
+--  RUN THIS THIRD: after SUPABASE_SETUP.sql and SUPABASE_MIGRATION.sql, and
+--  BEFORE SUPABASE_UPGRADE.sql.
+--
+--  (This file used to say "run this last". Running it after the upgrade
+--  undoes two of the upgrade's decisions: it puts the open "Anyone can place
+--  an order" insert policy back, which lets a script write an order with any
+--  total instead of going through place_order(), and it removes the admin's
+--  DELETE policy so deleting an order stops working. The order is:
+--      SETUP → MIGRATION → LOCKDOWN → UPGRADE
+--  and this file is safe to re-run, so if you have already run it last,
+--  simply run SUPABASE_UPGRADE.sql again afterwards.)
 --
 --  WHY THIS FILE EXISTS
 --  The shop used to sign everyone in from the browser, which meant
@@ -124,6 +134,15 @@ CREATE POLICY "Only the admin updates orders"
   TO authenticated
   USING ((auth.jwt() ->> 'email') = 'zaki1@dlaccessories.com')
   WITH CHECK ((auth.jwt() ->> 'email') = 'zaki1@dlaccessories.com');
+
+-- Delete an order: you only. (SUPABASE_UPGRADE.sql creates this too, but it
+-- drops and re-creates the policies on this table, so keeping it here means
+-- the two files agree whichever order they are run in.)
+DROP POLICY IF EXISTS "Only the admin deletes orders" ON orders;
+CREATE POLICY "Only the admin deletes orders"
+  ON orders FOR DELETE
+  TO authenticated
+  USING ((auth.jwt() ->> 'email') = 'zaki1@dlaccessories.com');
 
 
 -- ────────────────────────────────────────────────────────────

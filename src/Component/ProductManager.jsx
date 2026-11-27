@@ -212,6 +212,15 @@ function ProductManager() {
     0
   );
 
+  // A grid with no figure typed into it is not a count of zero — it is a
+  // product that has never been counted by colour, which is every row created
+  // before `variants` existed. Letting the empty grid own the total meant
+  // that editing such a product (retyping the description, say) wrote
+  // `stock: 0` and the item silently went Out of stock on the storefront.
+  // Only a grid carrying at least one figure owns the number; otherwise the
+  // Stock box does.
+  const autoStock = variantRows.some((r) => r.value !== "");
+
   const setVariantValue = (key, value) => {
     setVariantStock((prev) => ({ ...prev, [key]: value.replace(/[^\d]/g, "") }));
   };
@@ -266,9 +275,14 @@ function ProductManager() {
       /* fall through to the embedded-image fallback below */
     }
 
-    // 2nd choice: embed small images directly so the admin isn't blocked
-    if (file.size > 1024 * 1024) {
-      toast.error("Upload failed — image too large to embed. Paste an image URL instead.");
+    // 2nd choice: embed small images directly so the admin isn't blocked.
+    // Keep it small: an embedded image is stored in the product row, so it
+    // is downloaded again by every grid, card and search result the product
+    // appears in. A megabyte here would turn the shop into a 100 MB page.
+    if (file.size > 200 * 1024) {
+      toast.error(
+        "Upload failed — this image is too large to embed. Run SUPABASE_MIGRATION.sql in Supabase, or paste an image URL."
+      );
       setUploading(false);
       return;
     }
@@ -277,7 +291,7 @@ function ProductManager() {
     reader.onload = (event) => {
       setForm((prev) => ({ ...prev, image_url: event.target.result }));
       setImageError(false);
-      toast.success("Image added (embedded — run the migration for proper uploads)");
+      toast.info("Image embedded in the product — run SUPABASE_MIGRATION.sql for proper uploads");
       setUploading(false);
     };
     reader.onerror = () => {
@@ -313,7 +327,7 @@ function ProductManager() {
       // owner counts by colour and size — one number, always the sum.
       const payload = {
         ...form,
-        stock: hasVariants ? variantTotal : form.stock,
+        stock: autoStock ? variantTotal : form.stock,
         // One row per combination the owner actually filled in. An empty box
         // means "we don't sell that pair", which is different from "none
         // left", so it is left out rather than written as a zero. An empty
@@ -362,7 +376,7 @@ function ProductManager() {
 
       setSubmitting(false);
     },
-    [form, isEditing, editingId, createProduct, updateProduct, fetchCategories, toast, cancelEdit, hasVariants, variantTotal, variantRows]
+    [form, isEditing, editingId, createProduct, updateProduct, fetchCategories, toast, cancelEdit, autoStock, variantTotal, variantRows]
   );
 
   const handleEdit = useCallback((product) => {
@@ -524,12 +538,12 @@ function ProductManager() {
                       cents in practice, so the field steps by whole units. */}
                   <label className="block font-label-sm text-secondary mb-1.5">Price (DZD) *</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary font-label-md">DA</span>
+                    <span className="absolute start-3 top-1/2 -translate-y-1/2 text-secondary font-label-md">DA</span>
                     <input
                       type="number"
                       step="1"
                       min="0"
-                      className="form-input w-full pl-10"
+                      className="form-input w-full ps-10"
                       placeholder="0"
                       value={form.price}
                       onChange={setField("price")}
@@ -543,12 +557,12 @@ function ProductManager() {
                     Promo price
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary font-label-md">DA</span>
+                    <span className="absolute start-3 top-1/2 -translate-y-1/2 text-secondary font-label-md">DA</span>
                     <input
                       type="number"
                       step="1"
                       min="0"
-                      className="form-input w-full pl-10"
+                      className="form-input w-full ps-10"
                       placeholder="—"
                       value={form.sale_price}
                       onChange={setField("sale_price")}
@@ -565,11 +579,11 @@ function ProductManager() {
                 <div>
                   <label className="block font-label-sm text-secondary mb-1.5">
                     Stock *
-                    {hasVariants && (
+                    {autoStock && (
                       <span className="text-outline-variant font-normal"> (auto)</span>
                     )}
                   </label>
-                  {hasVariants ? (
+                  {autoStock ? (
                     <>
                       <input
                         type="number"
@@ -872,12 +886,12 @@ function ProductManager() {
               full width, instead of pushing the panel into a sideways scroll. */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center lg:gap-3">
             <div className="relative sm:col-span-2 lg:col-auto">
-              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-secondary text-[18px]">
+              <span className="material-symbols-outlined absolute start-3 top-1/2 -translate-y-1/2 text-secondary text-[18px]">
                 search
               </span>
               <input
                 type="text"
-                className="form-input pl-9 pr-3 py-2.5 text-sm w-full lg:w-60"
+                className="form-input ps-9 pe-3 py-2.5 text-sm w-full lg:w-60"
                 placeholder="Search products..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -999,6 +1013,19 @@ function ProductManager() {
                     button that only appears under a mouse is a button the shop
                     owner cannot press at all. */}
                 <div className="flex items-center gap-1 flex-shrink-0">
+                  {/* The question every shop owner asks right after saving a
+                      product is "is it on the site yet?" — this answers it in
+                      one tap instead of a hunt through the catalogue. */}
+                  <a
+                    href={`/product/${product.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-2.5 rounded-lg text-secondary hover:bg-surface-container hover:text-primary transition-colors"
+                    title="View on the website"
+                    aria-label={`View ${product.name} on the website`}
+                  >
+                    <span className="material-symbols-outlined text-[20px]">open_in_new</span>
+                  </a>
                   <button
                     onClick={() => handleEdit(product)}
                     className="p-2.5 rounded-lg text-secondary hover:bg-primary-container/30 hover:text-primary transition-colors"

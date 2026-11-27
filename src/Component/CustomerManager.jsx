@@ -29,6 +29,13 @@ function whatsappHref(phone) {
 function buildCustomers(orders) {
   const map = new Map();
 
+  // A cancelled order is still a conversation, so it keeps the customer on
+  // the list — but it is not money they spent. The dashboard's revenue has
+  // always left cancelled orders out; the per-customer total has to use the
+  // same definition or the two screens contradict each other.
+  const spent = (order) =>
+    order.status === "cancelled" ? 0 : Number(order.total) || 0;
+
   // Orders arrive newest first, so the first order seen for a phone is the
   // most recent one and supplies the customer's current name and address.
   for (const order of orders) {
@@ -44,14 +51,14 @@ function buildCustomers(orders) {
         state: order.state || "",
         commune: order.commune || "",
         orders: [order],
-        total: Number(order.total) || 0,
+        total: spent(order),
         lastAt: order.created_at,
       });
       continue;
     }
 
     existing.orders.push(order);
-    existing.total += Number(order.total) || 0;
+    existing.total += spent(order);
     // Keep the newest address, but fill in a blank one from an older order.
     existing.address = existing.address || order.address || "";
     existing.state = existing.state || order.state || "";
@@ -148,14 +155,14 @@ function CustomerManager() {
 
       <div className="bg-surface rounded-2xl p-5 md:p-6 soft-glow">
         <div className="relative mb-5">
-          <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary text-[20px]">
+          <span className="material-symbols-outlined absolute start-3.5 top-1/2 -translate-y-1/2 text-secondary text-[20px]">
             search
           </span>
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="form-input pl-11 pr-4 py-3 text-base w-full"
+            className="form-input ps-11 pe-4 py-3 text-base w-full"
             placeholder="Search by name, phone or address"
             aria-label="Search customers"
           />
@@ -209,7 +216,7 @@ function CustomerManager() {
                           {customer.state || "—"}
                         </p>
                       </div>
-                      <div className="text-right flex-shrink-0">
+                      <div className="text-end flex-shrink-0">
                         <p className="font-label-md text-primary">
                           {formatDZD(customer.total)}
                         </p>

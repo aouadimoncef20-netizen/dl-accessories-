@@ -10,7 +10,7 @@ function Favorites() {
 
   return (
     <div className="pt-32 pb-section-gap px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto">
-      <SEO title={t("fav_title")} description={t("fav_title")} />
+      <SEO title={t("fav_title")} description={t("fav_seo_desc")} />
       <div className="mb-12">
         <h1 className="font-display-lg text-display-lg-mobile md:text-display-lg mb-2">{t("fav_title")}</h1>
         <p className="text-on-surface-variant font-body-md">
@@ -29,7 +29,17 @@ function Favorites() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-gutter gap-y-12">
           {wishlist.map((p) => (
-            <ProductCard key={p.id} id={p.id} name={p.name} category={p.category} price={p.sale_price || p.price} image={p.images?.[0] || p.image} />
+            <ProductCard
+              key={p.id}
+              id={p.id}
+              name={p.name}
+              category={p.category}
+              // The saved item carries the price actually charged plus, when
+              // it was bought on sale, the price it was cut from.
+              price={p.original_price || p.price}
+              salePrice={p.original_price ? p.price : undefined}
+              image={p.images?.[0] || p.image}
+            />
           ))}
         </div>
       )}

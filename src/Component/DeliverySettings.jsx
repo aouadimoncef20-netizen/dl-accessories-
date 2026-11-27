@@ -374,14 +374,14 @@ export default function DeliverySettings() {
             </p>
           </div>
           <div className="relative">
-            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-secondary text-[18px]">
+            <span className="material-symbols-outlined absolute start-3 top-1/2 -translate-y-1/2 text-secondary text-[18px]">
               search
             </span>
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="form-input pl-10 py-2.5 text-sm w-full sm:w-56"
+              className="form-input ps-10 py-2.5 text-sm w-full sm:w-56"
               placeholder="Search a wilaya"
               aria-label="Search wilayas"
             />
@@ -435,8 +435,8 @@ export default function DeliverySettings() {
         <div className="hidden sm:grid grid-cols-[auto_1fr_auto_auto] gap-2 px-3 pb-1 text-[11px] uppercase tracking-wider text-secondary">
           <span className="w-7">#</span>
           <span>Wilaya</span>
-          <span className="w-24 text-right">To the door</span>
-          <span className="w-24 text-right">Stop desk</span>
+          <span className="w-24 text-end">To the door</span>
+          <span className="w-24 text-end">Stop desk</span>
         </div>
 
         <div className="space-y-1">
@@ -466,7 +466,7 @@ export default function DeliverySettings() {
                   inputMode="numeric"
                   value={row.home ?? ""}
                   onChange={(e) => setPrice(w.code, "home", e.target.value)}
-                  className="w-24 form-input py-1.5 text-sm text-right"
+                  className="w-24 form-input py-1.5 text-sm text-end"
                   aria-label={`Door delivery price for ${w.name}`}
                   placeholder="—"
                 />
@@ -477,7 +477,7 @@ export default function DeliverySettings() {
                   inputMode="numeric"
                   value={row.desk ?? ""}
                   onChange={(e) => setPrice(w.code, "desk", e.target.value)}
-                  className="w-24 form-input py-1.5 text-sm text-right"
+                  className="w-24 form-input py-1.5 text-sm text-end"
                   aria-label={`Stop-desk price for ${w.name}`}
                   placeholder="—"
                 />

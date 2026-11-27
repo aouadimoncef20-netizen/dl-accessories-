@@ -1,8 +1,25 @@
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import useTranslation from "../i18n/useTranslation";
 
 function MobileMenu({ isOpen, onClose }) {
   const { t, isRtl } = useTranslation();
+  const closeRef = useRef(null);
+
+  // The panel stays mounted so it can slide in, which means without this a
+  // keyboard user tabs through three invisible off-screen links. Close on
+  // Escape and put the cursor on the button they'd want first.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    closeRef.current?.focus();
+
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
 
   const menuItems = [
     { label: t("nav_collections"), to: "/collections" },
@@ -24,7 +41,10 @@ function MobileMenu({ isOpen, onClose }) {
       : isRtl
         ? "translateX(-100%)"
         : "translateX(100%)",
-    transition: "transform 0.3s ease",
+    // `inert` plus visibility keep the closed panel out of the tab order and
+    // the accessibility tree; transform alone only moves it off-screen.
+    visibility: isOpen ? "visible" : "hidden",
+    transition: "transform 0.3s ease, visibility 0.3s",
     backgroundColor: "hsl(var(--surface))",
     boxShadow: "0 4px 20px rgba(0,0,0,0.15)",
   };
@@ -34,6 +54,7 @@ function MobileMenu({ isOpen, onClose }) {
       {/* Overlay — only interactive when open */}
       <div
         onClick={onClose}
+        aria-hidden="true"
         style={{
           position: "fixed",
           inset: 0,
@@ -46,7 +67,14 @@ function MobileMenu({ isOpen, onClose }) {
       />
 
       {/* Slide-out panel */}
-      <div style={panelStyle}>
+      <div
+        style={panelStyle}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("nav_menu")}
+        aria-hidden={!isOpen}
+        inert={!isOpen}
+      >
         <div
           style={{
             display: "flex",
@@ -60,7 +88,10 @@ function MobileMenu({ isOpen, onClose }) {
             DL Accessories
           </span>
           <button
+            ref={closeRef}
+            type="button"
             onClick={onClose}
+            aria-label={t("nav_close_menu")}
             style={{
               background: "none",
               border: "none",
@@ -69,7 +100,7 @@ function MobileMenu({ isOpen, onClose }) {
               padding: "8px",
             }}
           >
-            <span className="material-symbols-outlined">close</span>
+            <span className="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
         </div>
 
