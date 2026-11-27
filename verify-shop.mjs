@@ -382,6 +382,15 @@ await page.goto(`${BASE}/gallery`, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(2000);
 log(/Nuit d'Or/.test(await bodyText()), "the public Gallery page shows the photo that was added");
 
+// The home page's Inspiration wall reads the same rows, so the same upload has
+// to appear there too — one list, two places.
+await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(2500);
+log(
+  (await page.locator(`img[alt="Nuit d'Or"]`).count()) === 1,
+  "and the home page Inspiration wall shows it as well"
+);
+
 // ── 6. Instagram strip ──
 await page.goto(`${BASE}/admin`, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(2000);

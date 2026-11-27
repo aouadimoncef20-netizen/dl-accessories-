@@ -38,6 +38,10 @@ const useSettingsStore = create((set, get) => ({
   // photos" — Home then shows the built-in six. An array (even an empty one)
   // is the shop's own choice.
   instagramPhotos: null,
+  // The home page's Inspiration wall, read from the same rows as the public
+  // Gallery page — one list, two places. `null` means "the gallery table has
+  // nothing to show", and Home falls back to the wall the site was built with.
+  galleryPhotos: null,
 
   fetchConfig: async () => {
     if (get().loading) return;
@@ -118,6 +122,37 @@ const useSettingsStore = create((set, get) => ({
       set({ instagramPhotos: parseInstagramPhotos(data?.value) });
     } catch {
       // Keep whatever is on screen (usually the built-in photos).
+    }
+  },
+
+  /**
+   * The photographs for the home page's Inspiration wall.
+   *
+   * They are the *same rows* the public Gallery page shows — the shop adds a
+   * photo once, in Admin → Gallery, and it appears in both places. Only active
+   * ones come back, in the order the admin gave them.
+   *
+   * An empty answer (or a failed read) leaves `galleryPhotos` at null so the
+   * built-in wall keeps the home page complete.
+   */
+  fetchGallery: async () => {
+    try {
+      const { data, error } = await supabase
+        .from("gallery_images")
+        .select("title, image_url, sort_order")
+        .eq("active", true)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      const rows = (data || [])
+        .filter((row) => row.image_url)
+        .map((row) => ({ url: row.image_url, alt: row.title || "" }));
+
+      set({ galleryPhotos: rows.length > 0 ? rows : null });
+    } catch {
+      // Keep whatever is on screen (usually the built-in wall).
     }
   },
 

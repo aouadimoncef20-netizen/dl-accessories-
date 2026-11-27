@@ -258,7 +258,9 @@ export default function GalleryManager() {
           Gallery
         </h1>
         <p className="font-body-md text-secondary">
-          Photos shown on the public gallery page.
+          These photographs appear in two places: the public Gallery page, and
+          the “Inspiration” wall on the home page. Add one here and it shows in
+          both.
         </p>
       </div>
 
@@ -376,7 +378,7 @@ export default function GalleryManager() {
                 className="w-5 h-5 rounded accent-[var(--color-primary,#8b5e3c)]"
               />
               <span className="font-body-md text-on-surface">
-                Show on the public gallery
+                Show on the public Gallery and the home page
               </span>
             </label>
           </div>
